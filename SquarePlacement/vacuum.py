@@ -27,8 +27,8 @@ scaling behaviour in isolation.
 """
 from collections import Counter
 
-from conditions import initial_map
-from cores import in_realm
+from algo.conditions import initial_map
+from algo.cores import in_realm
 
 
 def realm_centered(size, center):

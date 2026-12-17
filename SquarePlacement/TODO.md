@@ -94,7 +94,7 @@ Ivo's own base-level ordering (2026-11-01):
    frozenset dedup ("creating more links"). Calls `update_forces(m)` at
    the end to keep `.forces` consistent. Deliberately does NOT recompute
    the `CoreItem` pyramid ("don't recompute the tile yet") - that stays
-   the caller's job, same discipline as `unblock_path`. The dedup carries
+   the caller's job, same discipline as `block_explicit_path`. The dedup carries
    all the way down: if every member of a condition maps to `id0` (a pair
    `{id1, id2}` both syncing), it collapses to a plain size-1 condition
    `{id0}` - "(id0, id0) becomes id0" - with no special case needed, same
@@ -420,7 +420,7 @@ Still open:
   `.blocked` back 2026-11-14, see item 5)**:
   `CoreItem.dependencies`, `.blocked`, `.conflicts` and their update_*
   methods were removed for simplicity, with the 6 tests that only checked
-  `update_blocked` (`bruteforce.unblock_path` itself is kept, now without a
+  `update_blocked` (`bruteforce.block_explicit_path` itself is kept, now without a
   test). Points to remember for that day: a chain that enters a sibling
   and dies there forces cells no CoreItem list names (only its
   `(id_in, DUMMY, DUMMY)` survives); and between CoreItem children there
@@ -693,7 +693,7 @@ superlattice 30 pairs, seeds 1/2 4/0 pairs; every listed pair is a real
 conflict when both are chosen; self-blocking = suspended; supertiles = union.
 Not listed: 6 (seed 1) / 4 (seed 2) real conflicts that only arise when
 both are chosen together - new seats neither makes alone, i.e. compounds
-(item 4). Nothing reads .blocked yet; unblocking is the next stage.
+(item 4). Nothing reads .blocked yet; block-explicit is the next stage.
 
 **Every blocked cell comes from a chosen one (2026-11-14)** - Ivo: "the
 margin in swept_seed is created by actually chosen cells. This is the right
@@ -808,7 +808,7 @@ pair; (9,11) 13 cells, 6 pairs (was 52 cells, 51 pairs) - derived as (9,11)
 (8 cells and 2 pairs since the n-ary step stops too, below).
 The n-ary step itself stops too (2026-11-16, Ivo: "Everything derived from
 an impossible situation is worthless and can only be trouble" - and with
-unblocking, part A up to the blocking pair stays valid while part B,
+block-explicit, part A up to the blocking pair stays valid while part B,
 derived from placing both, would not): `Base.nary_links` checks c's aliases
 for a blocking pair whenever they grow - first the entry aliases, then y and
 y's chain inside T layer by layer. At the first pair it records
@@ -822,15 +822,15 @@ contradiction across tile boundaries (step 2 - from the children's .links
 triples in Upstream); the after-pass check stays as the safety net. Blocking
 PAIRS of two candidates are unaffected: both chains are consistent on their
 own, and the combination is not propagated (no compounds).
-**Unblocking rule implemented (2026-11-15)** - Ivo: "From the foundations
+**Block-explicit rule (named the unblocking rule until 2026-11-27) implemented (2026-11-15)** - Ivo: "From the foundations
 script I conclude the unblocking rule is indeed just as legitimate as the
 seat rule. Now implement unblocking." (docs/foundation, section 9: a
 refutation stays valid in every later state, so a refuted candidate is
 blocked for good.) `Pyramid.onepass` no longer suspends: every refuted
 candidate (before the pass from single links - `suspend_contradictory`, now
 detection only -, in the n-ary step, after the pass) is blocked in mem.map
-by `Pyramid.unblock`, which records the reason in `mem.refuted` and the
-round in `mem.unblock_rounds`, then fills the seats that makes
+by `Pyramid.block_explicit`, which records the reason in `mem.refuted` and the
+round in `mem.block_explicit_rounds`, then fills the seats that makes
 (`Pyramid.fill_seats`, the seat rule on the CPU, `Base.real_block`; raises
 `cores.Uncompletable` on a real block with four blocked corners), and the
 pass starts again from init_map. init_map already handles blocked cells with
@@ -856,18 +856,79 @@ placement in a step that is supposed to be analysis-only (of the form "if
 candidate Z is chosen this will happen")." `Pyramid.onepass` is analysis
 only again: no .state changes; refuted candidates are suspended in the pass
 (as before 11-15) and reported in `mem.refuted`. Blocking them and filling
-the seats is the CPU's placement step, `Pyramid.unblock` (log
-`mem.unblock_rounds`); `Pyramid.analyse_and_unblock` alternates pass and
+the seats is the CPU's placement step, `Pyramid.block_explicit` (log
+`mem.block_explicit_rounds`); `Pyramid.analyse_and_block_explicit` alternates pass and
 step until a pass refutes nothing. Seed 1 superlattice: one round blocks
 (9,11), (9,15), (11,15) and fills (10,12), (10,14) (two rounds when
-unblocking ran inside the pass). Seed 2 superlattice: two rounds, (15,11)
+block-explicit ran inside the pass). Seed 2 superlattice: two rounds, (15,11)
 in the second. Tests restored to the analysis-only behaviour, plus
-test_analyse_and_unblock_reaches_a_stable_state and
-test_unblocking_step_swept_map; _run asserts the pass changes no state and
+test_analyse_and_block_explicit_reaches_a_stable_state and
+test_block_explicit_step_swept_map; _run asserts the pass changes no state and
 that every reported refutation is a real hole. Write-up:
-docs/unblocking/unblocking.tex (make_unblocking_tex.py) - the rule against
-suspending and against unblocking inside the pass. Open: where unblocking
+docs/block_explicit/block_explicit.tex (make_block_explicit_tex.py) - the rule against
+suspending and against block-explicit inside the pass. Open: where block-explicit
 goes in the CPU step relative to the decisions.
+**Blocking pairs from the pyramid; test-only helpers moved (2026-11-21)** -
+`Base.claimed` was a global walk over the map's links, bypassing the
+pyramid, and Base.update_blocked used it - so .blocked was not produced by
+the pyramid at all. Now every secondary pass (a round trip's descent to
+base level) finds the pairs at base level (`Base.blocked_level`, before the
+n-ary step): from the tiles' simultaneous entries - the aliases
+(candidate, entry) - each tile's reach of each candidate (`Base.entry_reach`:
+the cells its entries force over the tile's single links), and adds the
+pairs to the base tiles' .blocked - same rule, same placement of a pair in
+the tiles holding its two cells. The reach exists only during that step
+(Ivo: "we should not have a .reach field at level L where we spell out
+every single cell reached by a candidate/supertile entry"); the levels keep
+the pairs. `Base.update_blocked` only adds (c, c) for suspended candidates.
+Single links only (Ivo: n-ary with n>1 is postponed).
+A pair is found only if one secondary pass delivers both chains to the
+tiles where they meet. Test
+`test_blocking_pairs_delivered_in_different_secondary_passes`: swept seed 9
+(superlattice phase (1,1)) and seed 23 (phase (0,0)) have pairs whose
+chains arrive in different secondary passes (one from level 1, the other
+only from level 2, the top) - none of the earlier test maps has one. All are
+delivered together by the secondary pass from the top level and found. In
+general: the up pass ends with a secondary pass from the top, whose realm is
+the whole map, so the down-pass secondary passes add nothing for blocking.
+Downstream was NOT complete: `Downstream._walk` never told the origin's own
+child, so a chain that leaves the candidate's tile and comes back into it
+through another child was lost there (swept seed 1: (9,16) -> (8,14) in
+level-1 tile (0,1) -> (10,14) back in (1,1); seed 5: (17,5) in four base
+tiles). Fixed 2026-11-21: src_child is told once the chain has left it.
+Test `test_every_base_tile_gets_every_candidate_that_reaches_it`: after the
+pass every base tile's final inbox (aliases) and its triples name exactly
+the free candidates whose single-link chain reaches it.
+
+**Self-blocking from the pyramid (2026-11-21)** - no global walk before the
+pass any more: `Base.blocked_level` also finds (c, c) - a candidate whose
+reach holds two cells that block each other - and `Pyramid.onepass` reruns
+the pass with those suspended (as for the n-ary ones).
+`Base.suspend_contradictory` only suspends what an earlier run found.
+`mem.refuted` is a set; the reason for display is
+`Base.test.refutation(mem, c)` (first-contradiction walk over single links,
+or what `mem.nary_refuted` kept for n-ary refutations). `mem.self_blocking`
+removed. Test `test_refuted_candidates_come_from_the_pyramid` (n-ary off):
+the pyramid's refuted = the global single-link ones on the frozen area and
+swept seeds 1, 2, 4, 5, 9, 23. Cost: one more pass whenever a map has a
+refuted candidate. `chain_until_contradiction` stays in Base:
+`contradictory_after_nary` (n-ary, postponed) still uses it - the one global
+walk left. test_suspension_lifts_once_a_conflicting_cell_is_chosen records a
+weakness, not a rule: the evidence of a permanent refutation is dropped when
+the forced cell gets blocked (foundations, sections 4 and 9). Test `test_blocking_pairs_come_from_the_pyramid` (n-ary step
+off): the pairs equal those of the global closure over single links on the
+frozen area (both layouts) and swept seeds 1-6. With the n-ary step on, the
+frozen area lists 27 pairs instead of 30 - three only show through n-ary
+facts; test_blocked_lists no longer asks for completeness against the
+simulation.
+Ivo: "move everything in Base, Pyramid, Upstream, Downstream that is only
+for test or display into a .test item": `Base.test.global_closure` (was
+Base.claimed), `Base.test.blocking_cells`, `Pyramid.test.candidate_links`;
+Upstream and Downstream have none. Still a global walk in the algorithm:
+`Base.suspend_contradictory` and `Base.contradictory_after_nary` (with
+chain_until_contradiction). Test isolation: the module-global SUSPENDED set
+survives a test (test_blocked_lists then test_context_tiles fails); the
+suite order hides it.
 - Swept zipper maps: interior 1..N-2 (the frame row is the half-cell row);
   frozen zipper area: interior = the 9x9 core.
 - Test helpers take interior too (_simulate_forced, _fill_open_seats,
@@ -884,6 +945,26 @@ goes in the CPU step relative to the decisions.
   the pass misses (12,18) and (14,17) for candidate (18,17) - also without
   interior, so not from this change.
 
+**Trial blocking, "the fairy" (2026-11-22)** - Ivo: "It is worthwhile to
+block fields that will not be part of any solution early." Rule found by
+trial: place a free cell on a copy, fill seats until nothing changes; a
+pixel left with no square -> block the cell; fill seats; repeat until no new
+block. On swept seeds 1, 2, 4, 5, 9, 23 it finds every cell an exhaustive
+cover search calls impossible and blocks none that is in a cover (the
+search, with a step cap, leaves some cells undecided; the extras of the
+repeated rule are all among those). Found by: the pass 1-5 per map, single
+links ~80%, one trial round all but one (seed 1, (5,11), round 2). Ivo
+checked the blocked cells and filled seats: accepted as correct. NOT
+implemented - "without a better rule we cannot implement this": the trial
+is a global per-cell propagation; a pyramid version would grow the reach
+through seats (n-ary facts), postponed with n > 1. Pages
+(html_out/blocking): trial_blocks.html (blocks per round, blocking pairs /
+direct holes, real map), fairy_maps.html (initial vs after the fairy, map
+of squares and real map), trial_10_13_steps.html (seed 2),
+trial_5_13_steps.html (seed 1: (3,14), (4,15) are both forced by the trial,
+needing two chain cells each - n-ary - and block each other). Scripts were
+scratch only (not in the repo).
+
 **Option 2, as first proposed (2026-11-08):** for the step at
 level k (`Upstream.build_level(mem, k)` or `Downstream.down_level(mem, k)`):
 1. Find the new candidate links of level k - the `candidate_links` that
@@ -898,6 +979,224 @@ level k (`Upstream.build_level(mem, k)` or `Downstream.down_level(mem, k)`):
    for their ancestors, up to level k.
 5. Repeat 1-4 until the step adds no new candidate links (only additions
    ever happen, so this terminates).
+
+**Decided (Ivo, 2026-12-10):** a base tile's `.simultaneous` stays as it
+is (all entry candidates, grouped by placement tile); its `.blocked_pairs`
+restricts compound generation instead - no compound id is generated that
+contains a blocked pair. A compound = at most one candidate per group of
+`.simultaneous`, no pair of `.blocked_pairs` (`bruteforce.
+generate_compound_candidates` + `prune_blocked_compound_candidates` do this
+in two steps; better to skip blocked combinations while generating).
+Implemented the same day: `Base.generate_compounds` (skips blocked
+combinations while generating), `Base.compounds_base` (last step of
+`Pyramid.entries_pass`: a local `precompounds` {("compound", n): members}
+per base tile, ids from `mem.compound_ids`, one per member set map-wide;
+`CoreItem.compounds_def` = the precompounds that create a link,
+`Base.compound_links`: a free cell of the tile or within 2 cells, not
+forced by a member alone, with a pair/triple condition every member is
+needed for). Map 23e: 37 tiles with precompounds (tile (4,2): 21, none
+creates a link); 6 in .compounds_def, all in tile (3,3), all (9,11) + a
+candidate of another placement tile. Against a propagation oracle (all
+conditions, fixed point): 5 confirmed; ((9,11), (17,15)) claims (9,9),
+which (17,15) forces alone through its own n-ary collapses; missed:
+((17,9), (17,15)) -> (15,8), (16,6), (17,7), (18,5) (+ its supersets),
+which also builds on (17,15)'s n-ary collapses. Both: aliases are single
+links only - the single-candidate n-ary step (Base.nary_links) has to run
+first. No test yet.
+
+**N-ary step 1 on the skeleton (2026-12-10/11)** - Ivo: "start with step 1
+but be careful: .conditions also contains ids from the neighboring tiles
+which have candidate aliases as well"; 2026-12-11: "Run the pyramid up and
+down several time to convergence. Keep the fields in the pyramid pass."
+`Pyramid.nary_step1(mem)`: Phase1 on single links once (its ineligible
+candidates suspended), then rounds on ONE pyramid (`entries_pass(keep=True)`
+reuses it): up and down -> aliases (`Base.candidate_aliases`: entry ids +
+in-tile reach, in every tile the candidate enters) -> candidates whose
+aliases hold two diagonal neighbours suspended (`Base.self_contradictory`,
+first contradiction) -> every other full collapse
+(`Base.single_candidate_collapses`: a tile checks its own free cells against
+the candidates entering it or one of its 8 neighbours) -> the link c -> y in
+`CoreItem.collapses` of the tile holding y (`mem.collapse_links` records the
+round). Nothing is written into the map (the 2026-11-13 rule "full
+collapses inform only tile T" holds); the next round's up/down carries c's
+chain on from y (`Base.candidate_terms` starts c's chain also at its
+collapse cells, `Base.entries_base` makes them entries of c). Ends when a
+round adds no link and suspends nothing. Full collapses only (no
+partial/reduced conditions, no compounds). Checked (test_nary_step1.py)
+against an oracle (one candidate, all conditions layer by layer, stop at
+the first contradiction) on swept seeds 1, 2, 4, 11, 12, 23 and 23e:
+ineligible = oracle-contradictory and every other candidate's aliases = the
+oracle's forced set, exactly; map unchanged. Rounds: links/suspended per
+round e.g. seed 12 38/8/8/5/6/0/0 and 0/6/0/1/1/2/0, 23e 28/5/0 and 0/1/0.
+With only the tile's own entries (`neighbours=False`) seed 12 keeps (3,5),
+(4,3), (10,3), (10,5) eligible (test_neighbour_tiles_needed).
+
+**N-ary step 2: neighbour compounds (2026-12-17)** - Ivo: "yes, do step 2
+with neighbour compounds" (after seed 3's random selection hit a
+contradiction step 1 cannot see: no single candidate forces it).
+`nary_step1(mem, compounds=True)`: per round, after step 1,
+`Base.compound_collapses`: per tile, the units (candidates and compounds
+with links) of the tile and its 8 neighbours; for each free y and each
+pair/triple condition the minimal member sets covering its cells; a
+compound = 2-3 candidates from distinct placement tiles, minimal, no blocked
+pair, no subset already contradictory, y not already forced by a subset. Its
+aliases (`Base.full_aliases`: own collapses + union of its members' aliases)
+holding a diagonal pair -> `mem.blocked_compounds` (never chosen together);
+else link compound -> y in `tile.collapses` and `compounds_def`, id from
+`get_or_create_compound`, members in global `COMPOUNDS`; `is_candidate` of a
+compound = not suspended and all members candidates. Converges in 6-14
+rounds, 0.4-5.4 s (23e: 8 rounds, 239 compounds with links, 90
+contradictory). Checked against the oracle: all pairs (289-510 per map), 300
+random triples per map, 200 full random selections on 23e, 12, 4 (prediction
+as the selection filter): exact, no contradiction (before step 2: 15 of 40
+selections contradictory). (11,16)+(17,9) on 23e found contradictory
+(test_step2_finds_the_23e_selection_contradiction). Cap at 3 members is a
+choice, not shown sufficient; `compounds_def` from `compounds_base`
+(own-tile precompounds) is overwritten by the collapse-based one in
+`nary_step1`. Page: html_out/blocking/nary_step2_23e.html.
+
+**Random placements to a complete tiling (2026-12-17)** - Ivo: "now go on
+with random placements until a tiling is complete".
+make_random_tiling_page.py: per step one superlattice phase ((1,1), (0,0),
+(0,1), (1,0) in turn) as placement tiles; steps 1+2 to convergence on the
+current map; one random selection, as on the step-2 page; that selection
+chosen with its diagonals blocked and open seats filled. 35 runs (maps 1, 2,
+4, 11, 12, 23, 23e x rng 1-5): every step's chosen cells = the prediction,
+never a hole. Complete in 23 runs, 9-15 steps, about 10 s. Stuck in 12:
+free cells left, every one contradictory on its own.
+- Map 12 (5 runs): uncompletable from the start (exact solver), although
+  completable_swept_map accepted it - it checks only for holes.
+- 23e rng 3 (likewise 23 rng 3/5, 4 rng 3/4, 23e rng 5 presumably): step 1
+  already makes the map uncompletable. (10,11) alone and (17,9) alone do it;
+  both are eligible by steps 1+2 = the oracle (no forced contradiction).
+**Gap:** eligibility is "forward forcing reaches no diagonal pair", not
+"completable". A dead end shows up only as a region where every candidate
+is contradictory; that needs a case split over a block's corners, which
+forcing does not do.
+**Dead-block check (2026-12-17)** - Ivo: "put the dead-block check into the
+placement loop and rerun". `dead_block_checker` in
+make_random_tiling_page.py: a selection is refused if some open 2x2 block
+(no chosen corner, none forced by the selection) has no free corner that can
+be added to the selection without a contradiction. The closure runs over all
+of the map's conditions and every free cell, not only candidates. It is a
+one-level case split, run on the CPU in the script and not in the pyramid.
+Result: 67 runs on completable maps (1, 2, 4, 11, 23, 23e: rng 1-5, plus
+6-13 on 1, 4, 23, 23e), all complete, all predictions exact. The check
+turned down 0-4 candidates per run. Map 12: dead([]) is not empty (20
+blocks in rows 1-5, cols 3-8), so it is recognised as uncompletable
+before any placement. Not shown: that one level always suffices. Open: where
+it goes in the design (Phase 2 per placement tile? as links in the pyramid?).
+Pages: html_out/blocking/random_tiling_23e_r1.html and _r3.html (r3 was
+stuck before the check); final_tilings.html (4 runs, map of squares + real
+space).
+**Zipper margins (2026-12-17)** - Ivo: "create 4 more maps, but with zipper
+margins". Keys "z<seed>" (zipper_swept_map) in make_random_tiling_page: the
+actual map (interior) is passed to DeviceMemory, seats, holes and dead
+blocks. Only real blocks need covering. Only interior cells are selected;
+half-cells are only forced (they are not candidates yet). Done = no real
+block without a chosen corner; free cells whose blocks are all covered may
+stay. Runs: z0-z7 x rng 1-2. 12 complete, every step = prediction.
+- z7: uncompletable from the start (exact solver), but dead([]) is empty -
+  the one-level check does not see it.
+- z5: completable, yet stuck in both runs. Rng 1: (5,11) in step 1 passes
+  the dead-block check but alone makes the map uncompletable (dead region
+  rows 1-4, cols 5-9, at the margin). **One case-split level is not
+  enough.**
+Page: final_tilings_zipper.html (z0 rng 2, z1 rng 1, z3 rng 2, z6 rng 1).
+**Oracle folder (2026-12-17)** - Ivo: "Put the "oracle" into an oracle
+folder". Now theproject/oracle/ (repo root; Ivo, same day: "move
+"oracle" to the base folder"):
+- forcing.py: forced_closure, forced_set, ConditionIndex. These were
+  make_nary_step1_page.oracle and test_nary_step1._oracle / _oracle_set,
+  three copies of one closure.
+- blocks.py: real_blocks, open_real_blocks, dead_block_checker (from
+  make_random_tiling_page).
+- exact.py: solve, the exact completability DPLL (it was only a scratch
+  script).
+Behaviour unchanged: final_tilings(_zipper).html byte-identical,
+test_nary_step1 passes. Not moved: the "fairy"
+(test_block_explicit_pass.fairy_reference / first_contradiction, with its
+own _real_blocks).
+**originalMaps (2026-12-17)** - Ivo: "Move all creation and definition of
+original maps to a "originalMaps" folder and import from there. Also the
+boundary creation functions". theproject/originalMaps/ (repo root, next to
+oracle/); every importer imports from there:
+- boundaries.py: margin_ring_positions, build_margin_free_map,
+  build_zipper_margin_map (from representation), add_margin_ring (from
+  closure), build_framed_map (from test_context_tiles);
+- seats.py: DIAGONALS, state_only, real_block, is_seat, simulate_forced,
+  seat_block, fill_open_seats, find_holes (from test_nary_isolation /
+  test_nary_superlattice). The leading underscores are dropped, and _holes
+  is now find_holes;
+- swept.py: SWEPT_SEEDS, placement_core_indices, mark_placement_cores,
+  place_chessboard_cores, build_swept_map, completable_swept_map,
+  swept_interior, zipper_swept_map;
+- scenarios.py: frozen_area_map, zipper_area_map, ZIPPER_INTERIOR,
+  ZIPPER_ORIGIN;
+- variants.py: VARIANTS, apply_edits (from make_original_map_page), plus
+  board(key) / load(key), which replace three copies
+  (make_nary_step1_page.board, test_nary_step1._board,
+  make_random_tiling_page.load).
+Left in the tests: scenario fixtures derived from the original maps
+(test_refutation_steps._moved_board / _fairy_board,
+test_block_explicit_pass._maps / _case_split_board,
+test_upstream_forced_by.build_map), plus build_map_of_squares and
+map_of_squares_from_array (generic, in representation). pytest.ini
+pythonpath now includes "." (the root packages). Older notes above still
+name the functions' former homes.
+**bruteforce.py removed (2026-12-17)** - Ivo: "yes, move the five and delete
+the rest". Moved:
+- init_vacuum (+ _forces_offsets), update_forces, retag_forced_by and
+  compute_conditions -> conditions.py, next to initial_map. This removed
+  the conditions <-> bruteforce import cycle.
+- get_or_create_compound -> cores.py, as a module function. cores now
+  imports from conditions at module level; there are no more deferred
+  imports.
+Deleted with the rest: the November compound design
+(create_compound_ids, generate_compound_candidates,
+prune_compound_candidates, prune_blocked_compound_candidates,
+compoundize_forced_by, propagate_compound_links) and test_compounds.py (7
+tests); collapse_synced_ids and its 2 tests in test_context_tiles; the
+unused prune_same_core_candidates / core_index, compute_eligibility /
+_has_diagonal_conflict and block_explicit_path. Today's compounds are
+Base.generate_compounds / Base.compound_collapses. Older notes still name
+bruteforce.*.
+**oldAlgo (2026-12-17)** - Ivo: "move the old algo files and tests to a new
+folder oldAlgo. Copy the tests and rewrite them to run with the new algo".
+- theproject/oldAlgo/ (git mv) holds the old pipeline (closure.py,
+  alert_graphs.py, test_utils.py with closure_test_scorecards.json) and its
+  tests: test_simple_situations, test_complex_graphs, test_impossible,
+  test_margins, test_complex_blocked_links, test_sudden_appearance,
+  test_closure_refactor and tests_generated (which pytest never collects:
+  its name doesn't match test_*.py).
+- It is on pytest.ini's pythonpath but not in testpaths; run it with
+  `pytest oldAlgo` (24 passed with MPLBACKEND=Agg; with the Tk backend the
+  display windows fail).
+- originalMaps no longer uses closure: seats.place_square is its own copy.
+  The frozen and zipper areas are now built by place_square +
+  fill_open_seats instead of do_closure - states checked identical.
+- New: SquarePlacement/new_closure.py, the new algorithm in do_closure's
+  shape. close(states, shape, pos) works in three steps:
+  1. pos is checked by Pyramid.nary_step1 (pos's tile as the placement
+     tile); if it is ineligible it is rejected, otherwise its aliases are
+     chosen;
+  2. Pyramid.fill_seats;
+  3. Pyramid.block_explicit_pass.
+  Uncompletable or a forced contradiction raises InvalidTilingError.
+  forced(states, shape, pos) gives the cells pos forces.
+- Rewritten in SquarePlacement (same file names, 21 tests): the six
+  scenario files above. They assert the observable facts (cells forced,
+  cells chosen per placement, rejections, the cells refuted, full cover),
+  with the old pipeline's results as literals.
+- Old vs new on all 23 scenarios: same final maps, rejections at the same
+  step. In two_forced the old pipeline blocked six cells via
+  dissolve_blocked_paths; the new one reaches the same map with three
+  seats + three refuted cells.
+- Not rewritten: test_closure_refactor (old internals: window radius,
+  5x5 edge subsets) and tests_generated (generated duplicates of the
+  others).
+- Still in SquarePlacement: representation.py (map builders and
+  real_space_map, which new code uses, plus the old pipeline's displays).
 
 **Open - to decide before building:**
 - What a compound looks like in `.links`: as id_in of a triple (a
@@ -927,9 +1226,104 @@ unblocking procedure has to step in. Blocking and unblocking are two more
 sources of complexity - another reason for option 2: each up/down step is
 followed by a full, easy-to-follow round trip to base level, into which
 blocking and unblocking can later be hooked the same way as n-ary link
-generation. Existing pieces to revisit then: `bruteforce.unblock_path`
+generation. Existing pieces to revisit then: `bruteforce.block_explicit_path`
 (blocks a self-blocking cell, recomputes conditions), the old pipeline's
 `closure.get_blocked_links` / `dissolve_blocked_paths`, the paused
 kernel-style blocked-paths prototype in closure.py (memory note
 c0-blocked-paths-mechanism-paused), and the CoreItem `.blocked` field
 removed 2026-11-07 (item 3a, "Blocking - postponed").
+
+## 6. Block-explicit misses cells that are ineligible only through a case split (found 2026-11-29)
+
+Principle (Ivo, 2026-11-29): a cell is block-explicit if and only if it is
+ineligible in all possible worlds - in no complete cover, for any future
+sequence of cell selections. The block-explicit pass
+(`Pyramid.block_explicit_pass`) and its map-global reference
+(`test_block_explicit_pass.fairy_reference`) both find ineligible cells by
+propagation only: place the cell, fill seats layer by layer, look for two
+cells that block each other or a pixel with no square left. So only the
+"if" direction holds - every blocked cell is ineligible
+(`test_pass_blocks_are_sound`, `test_reference_blocks_are_sound`) - not the
+"only if": a cell can be ineligible although propagation from it ends
+without a contradiction. Showing it then takes a case split: a pixel left
+uncovered, every square that could cover it tried in turn, each leading to
+a contradiction.
+
+Example (`test_block_explicit_pass.test_case_split_cells`, page
+html_out/blocking/case_split.html): a 15x15 board made of 8 placements
+only, (8,9) in no complete cover (checked with an ILP); propagation from it
+ends without a contradiction; pixel (5,8) can only be covered by (4,8),
+(5,7) or (5,8), and each fails. Not a margin effect: the same with 4 free
+rows/columns added on every side.
+
+How often: none of the 5 test maps (frozen area, swept seeds 1, 2, 4, 23)
+has such a cell after the reference; random searches found them only
+rarely. Consequence if left as is: the cell stays free, and a later
+decision that picks it runs into a dead end (unless more placements first
+turn the case split into propagation).
+
+Open:
+- accept the gap, or add a one-level case split to the pass: after
+  propagating x, refute x if some uncovered pixel has only options that
+  each fail by propagation (cost: one trial per option per pixel, on top
+  of x's own trial). Deeper splits would be search.
+- decide where a dead end is handled if the gap is accepted (backtracking
+  in the CPU main?).
+
+Related open points of the block-explicit pass (block_explicit_cases.html):
+n-ary seats (case D4: a seat only two cells make together - the reference
+finds it, a pass on single links does not); fan-out list only for cells that
+split vs. every free cell (affects the per-round split between "refuted"
+and "seat", not the final map); refuted cells outside the tile lattice are
+not relayed down (clip off).
+
+## 7. Block-explicit pass: n-ary seats not seen (implemented 2026-11-29)
+
+The pass (`Pyramid.block_explicit_pass`, cores.py) is implemented: it
+refutes, round by round, exactly the free cells whose chain of single links
+holds two cells that block each other (`test_block_explicit_pass.
+test_pass_rounds_equal_single_link_reference`, all maps), and every cell it
+blocks is in no complete cover (ILP). Unit tests per case:
+test_block_explicit_lists.py (pages block_explicit_fanout.html,
+block_explicit_matching.html).
+
+Gap against the fairy reference, which places every seat of a layer at
+once: contradictions that need two cells together to make a seat (n-ary,
+case D2 on block_explicit_cases.html). Round 1, cells the reference refutes
+and the pass does not: swept seed 1: 3 of 7, seed 2: 3 of 16, seed 4: 6 of
+21, seed 23: 2 of 20 (e.g. seed 1 (9,11), known to be refuted only through
+n-ary facts). The fairy-reference comparisons are strict xfails on the swept
+maps until an n-ary step closes the gap. Open: add the n-ary step to this
+pass (the main pass has one: Base.nary_level in the round trips).
+
+## 8. Pass 1a (fan-out blocking) never adds anything - understand why (2026-12-05)
+
+Pass 1a (`Pyramid.fanout_blocking_pass`) finds a fan-out f with two
+branches that end in cells a and b diagonal to each other, neither reaching
+the other. Then f is ineligible, but f does not reach a diagonal neighbour
+of its own along one branch, so pass 1b (self-blocking) does not find f
+directly. This is a plausible scenario, and the hand-built maps in
+test_fanout_blocking.py and test_self_blocking.
+test_fanout_is_a_site_like_a_self_blocked_source show it does occur when
+single links are set directly.
+
+It never occurs on boards whose links come from geometry: on 3153 boards
+(the swept maps and random 9x9..15x15 boards, the board before every fairy
+round) 1a blocked 704 fan-outs on 442 boards, and every one of them was
+already ineligible through 1b; the ineligible set with and without 1a was
+the same on every board. The brute force agrees (`single_link_split`: 0 cells
+pairwise-blocked but not self-blocked, also on the earlier 2985 boards).
+Script: effect_1a.py (scratchpad, 2026-12-05).
+
+So 1a is off: `Pyramid.single_link_phase1(mem, with_1a=False)` by default,
+the code is kept, `with_1a=True` runs it again. Guard:
+test_self_blocking.test_phase1_1a_adds_nothing (every round board).
+
+Open:
+- Understand why. Guess to check: a single link a -> b comes from a 2x2
+  block whose other free corner is diagonal to a, so the geometry of two
+  branches ending diagonal to each other may force one branch to reach a
+  diagonal neighbour of a cell upstream on the other branch (self-blocking
+  of a cell upstream of f, or of f itself).
+- If it is a theorem, prove it (Wolfgang) and delete 1a; if not, find a
+  geometric counterexample and switch 1a back on.

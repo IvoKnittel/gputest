@@ -10,80 +10,11 @@ import random
 
 import numpy as np
 
-from conditions import initial_map, forced_by_on_realm
-from closure import place_square
-from bruteforce import (compute_conditions, retag_forced_by,
-                         unblock_path, collapse_synced_ids)
-from cores import CoreItem, DeviceMemory, Pyramid, Base, Upstream, Downstream, DUMMY
-from map_of_squares import StateEnum, PlacementStatus, SquareItem
-
-
-def build_framed_map(n, M, zipper=False):
-    """An n x n grid of M x M cores, with a chosen frame forming the
-    outermost ring of the WHOLE board (row/col 0 and row/col N-1) - N = M*n
-    exactly, no margin or frame-only cells beyond the core grid at all; the
-    frame overlaps the core grid's own outermost ring rather than sitting
-    outside it (confirmed deliberate - core (0,0) spans board rows/cols
-    0..M-1 directly, so its own row 0 and column 0 ARE the frame's row 0 and
-    column 0; its free interior shrinks to rows/cols 1..M-1,
-    (M-1)x(M-1) cells, once the frame places - same for every other
-    edge/corner core).
-
-    The four sides' own frame positions aren't all independently placeable:
-    near each corner, one side's chosen cell diagonally blocks the adjacent
-    side's own frame position before it's placed there (now at the true
-    corner itself, e.g. (0,1) blocks (1,0), one cell further out than the
-    (1,2)/(2,1) collision this had before the frame moved to N=M*n) -
-    confirmed, not assumed. Handled the same way as before: skip a frame
-    position if it's no longer free by the time this reaches it - that
-    position ends up part of the blocked ring on its own, without ever
-    needing to be chosen itself.
-
-    That same corner-collision handling can leave a cell with a
-    fully-satisfied condition (a "seat") before any further placement at
-    all. Rather than leave that as an artifact of the frame construction,
-    it's filled the same way any other forced cell would be: actually
-    chosen, via place_square, same as everything else here. Iterated to a
-    fixed point (filling one seat's diagonal-blocking side effect could in
-    principle complete another).
-
-    Returns (m, N, skipped, filled_seats) - skipped is the list of frame
-    positions that were already non-free by the time they were reached
-    (includes each corner's own duplicate row/column reference, which is
-    never placed twice); filled_seats is the list of positions chosen this
-    way.
-    """
-    N = M * n
-    m = initial_map((N, N))
-    frame_positions = list(dict.fromkeys(
-        [(0, c) for c in range(N)] + [(N - 1, c) for c in range(N)]
-        + [(r, 0) for r in range(N)] + [(r, N - 1) for r in range(N)]
-    ))
-    if zipper:
-        # soft ("zipper") margin (2026-11-15, Ivo): only every second frame
-        # cell - those with r + c even, no two diagonal - is chosen
-        frame_positions = [(r, c) for r, c in frame_positions if (r + c) % 2 == 0]
-    skipped = []
-    for pos in frame_positions:
-        if m[pos].state == StateEnum.free:
-            place_square(m, pos)
-        else:
-            skipped.append(pos)
-
-    filled_seats = []
-    while True:
-        seats = [(i, j) for i in range(N) for j in range(N)
-                  if m[i, j].state == StateEnum.free
-                  and any(all(m[p].state == StateEnum.chosen for p, _status in cond)
-                          for cond in m[i, j].forced_by)]
-        if not seats:
-            break
-        for pos in seats:
-            if m[pos].state == StateEnum.free:
-                place_square(m, pos)
-                filled_seats.append(pos)
-
-    return m, N, skipped, filled_seats
+from algo.conditions import initial_map, forced_by_on_realm, compute_conditions, retag_forced_by
+from algo.cores import CoreItem, DeviceMemory, Pyramid, Base, Upstream, Downstream, DUMMY
+from algo.map_of_squares import StateEnum, PlacementStatus, SquareItem
+from originalMaps import (build_framed_map, build_swept_map, mark_placement_cores, place_chessboard_cores,
+                          placement_core_indices, place_square)
 
 
 def _report_frame(m, N, n, M, skipped, filled_seats):
@@ -115,18 +46,6 @@ def test_framed_map_3x3_cores():
     _report_frame(m, N, n, M, skipped, filled_seats)
 
 
-def placement_core_indices(n):
-    """Core-indices (ci, cj) of the fixed "placement" cores within an n x n
-    core grid: (1, 1), (1+4I, 1+4J) for I, J = 0, 1, ... Every other core is
-    a "transit" core - we are no longer free to choose a cell anywhere on
-    the board; only a placement core's own interior is ever a candidate to
-    have one of its cells actually chosen, a transit core exists only to
-    connect ins to outs. For n=7 this is {1, 5}x{1, 5} - 4 cores, not the
-    {1,3,5}x{1,3,5}/9-core (1+2I,1+2J) spacing used earlier (corrected
-    2026-10-22 - 1+4I, not 1+2I)."""
-    return {(ci, cj) for ci in range(1, n, 4) for cj in range(1, n, 4)}
-
-
 def test_transit_core_has_at_most_one_placement_neighbor():
     """The whole point of the 1+4I/1+4J spacing (not the earlier, wrong 1+2I/
     1+2J one, which packed placement cores too close together): every transit
@@ -149,90 +68,6 @@ def test_transit_core_has_at_most_one_placement_neighbor():
             adjacent_placement = [p for p in neighbors(ci, cj) if p in placement]
             assert len(adjacent_placement) <= 1, \
                 f"transit core ({ci},{cj}) borders {len(adjacent_placement)} placement cores: {adjacent_placement}"
-
-
-def mark_placement_cores(m, n, M, s=0):
-    """Set .placement_status on every cell of the board: PlacementStatus.
-    candidate for every cell inside one of the fixed placement cores (see
-    placement_core_indices), PlacementStatus.unknown for every other cell -
-    every transit core's own cells, including the frame (which is not part
-    of any placement core at this n/M). Independent of .state; meant to be
-    run once on the "original state" (right after build_framed_map, before
-    any further placement) to set up the renamed .placement_status field
-    (SquareItem.eligible before 2026-10-22) for the fixed placement/transit
-    core split. Returns the set of placement-core indices used, for the
-    caller to assert against.
-
-    Also sets the global layout in cores (Pyramid.set_placement_tiles, 2026-11-07),
-    so Pyramid.is_candidate answers the same for any id, on or off this map.
-    """
-    rows, cols = m.shape
-    placement_cores = placement_core_indices(n)
-    Pyramid.set_placement_tiles(placement_cores, M, s)
-    for i in range(rows):
-        for j in range(cols):
-            m[i, j].placement_status = PlacementStatus.unknown
-    for ci, cj in placement_cores:
-        r0, c0 = s + ci * M, s + cj * M
-        for di in range(M):
-            for dj in range(M):
-                m[r0 + di, c0 + dj].placement_status = PlacementStatus.candidate
-    return placement_cores
-
-
-def place_chessboard_cores(m, n, M, s, rng, origin_bound=None, white=False):
-    """One random cell in every core of the n x n core grid (each core's own
-    board-relative origin is (s + ci*M, s + cj*M)) whose own core-indices
-    ci, cj fall on the "black" chessboard colour - the one (1, 1) and (0, 0)
-    share, ci == cj (mod 2) - or, if white=True, the opposite colour,
-    ci != cj (mod 2) (e.g. (0,1), (1,0), (1,2)...). Black is exactly "the
-    mod(j,2) rule from before": i = 2*I + (J mod 2), j = J, confirmed earlier
-    to enumerate exactly the 25 same-parity cores of a 7x7 core grid -
-    restated here directly as the ci==cj(mod 2) condition it's equivalent
-    to, rather than re-deriving the I/J formula. White is everything black
-    leaves out - the remaining 24 cores of a 7x7 grid.
-
-    origin_bound, if given, additionally restricts to cores whose own origin
-    (in both row and column) is <= origin_bound - a board-coordinate bound,
-    not a core-index one. With the core grid's own origin now s=0 (see
-    build_framed_map - core origins are plain ci*M/cj*M), origin_bound=M
-    picks out exactly core-indices {0, 1} for any M: origins are 0, M, 2M,
-    ... and M itself sits exactly on the boundary between the first two and
-    the third.
-
-    Places via place_square, not a raw .state assignment, so each placement
-    actually diagonally-blocks its own free neighbours too, same as a real
-    placement would - a raw assignment was the earlier behaviour throughout
-    this whole session's bare-board experiments, confirmed as a real gap
-    once place_square was in use elsewhere in this same file (the frame,
-    build_framed_map's own corner-seat fill), not a deliberate choice.
-
-    A core's own M*M cells aren't always all free by the time this reaches
-    it - e.g. a core right against the frame can have most of its cells
-    already blocked by the frame's own diagonal reach (confirmed: core (0,0)
-    on the n=7/M=3 map has only 2 of 9 cells still free) - so this picks
-    uniformly among whichever of a core's own cells are still free, not a
-    raw random offset into the full M*M block; a core left with no free
-    cells at all is skipped and reported separately, not an error.
-    """
-    placed = []
-    cores_with_no_free_cell = []
-    for ci in range(n):
-        for cj in range(n):
-            if (ci % 2 == cj % 2) == white:
-                continue
-            r0, c0 = s + ci * M, s + cj * M
-            if origin_bound is not None and (r0 > origin_bound or c0 > origin_bound):
-                continue
-            free_cells = [(r0 + di, c0 + dj) for di in range(M) for dj in range(M)
-                          if m[r0 + di, c0 + dj].state == StateEnum.free]
-            if not free_cells:
-                cores_with_no_free_cell.append((ci, cj))
-                continue
-            cell = rng.choice(free_cells)
-            place_square(m, cell)
-            placed.append(cell)
-    return placed, cores_with_no_free_cell
 
 
 def count_links_and_seats(m, N):
@@ -460,60 +295,6 @@ def test_no_blocked_members_survive_compute_conditions_6x6():
     assert _blocked_member_violations(m, N) == []
 
 
-def build_swept_map(n, M, s=0, seed=0, zipper=False):
-    """The scenario used throughout this file's own CoreItem.forced_by/
-    .placement_reach/.links exploration (2026-10-23..25): the framed map,
-    placement cores marked and tagged, then placed via the original 5-phase
-    sweep from way back in this same file's own history (odd-odd initial 9
-    cores, then the 4 even-even quadrant shift sub-phases i=4I+shift/
-    j=4J+shift), compute_conditions run after every phase (so .forced_by
-    actually reduces triple->pair->single as cells get chosen - a real bug
-    in this file's own early verification scripts was forgetting this step
-    and getting all-zero results everywhere). No same-tile pruning
-    (bruteforce.prune_same_core_candidates) since 2026-11-13 - Ivo: one cell
-    per placement tile is the placement DECISION; seats it fills may share
-    the tile, so such conditions can hold.
-
-    Consolidates what was, before this function existed, retyped by hand in
-    essentially every ad hoc verification script across several turns of
-    this session - see squareplacement_superlattice_refactor memory note,
-    2026-10-25 entries, for the exploratory history this formalizes.
-
-    zipper: the frame as a soft ("zipper") margin - every second frame cell
-    chosen (build_framed_map), 2026-11-15.
-
-    Returns (m, N).
-    """
-    m, N, _, _ = build_framed_map(n, M, zipper=zipper)
-    mark_placement_cores(m, n, M, s=s)
-    retag_forced_by(m)
-    rng = random.Random(seed)
-    # range(n) is generous for every I/J here (always enough to cover an
-    # n x n core grid regardless of n) - the out-of-range candidates it
-    # produces are discarded by the 0<=ci<n filter below anyway, same as
-    # the original range(3)/(0,1) bounds (sized for exactly n=7) already
-    # relied on that filter to do the real trimming. Widened 2026-10-25 so
-    # this generalizes to other n instead of silently under-covering a
-    # bigger board (caught when n=9 produced almost no activity at all).
-    phases = [
-        [(2 * I + 1, 2 * J + 1) for I in range(n) for J in range(n)],
-        [(4 * I, 4 * J) for I in range(n) for J in range(n)],
-        [(2 + 4 * I, 2 + 4 * J) for I in range(n) for J in range(n)],
-        [(2 + 4 * I, 4 * J) for I in range(n) for J in range(n)],
-        [(4 * I, 2 + 4 * J) for I in range(n) for J in range(n)],
-    ]
-    for idx in phases:
-        idx = [(ci, cj) for ci, cj in idx if 0 <= ci < n and 0 <= cj < n]
-        for ci, cj in idx:
-            r0, c0 = s + ci * M, s + cj * M
-            free_cells = [(r0 + di, c0 + dj) for di in range(M) for dj in range(M)
-                          if m[r0 + di, c0 + dj].state == StateEnum.free]
-            if free_cells:
-                place_square(m, rng.choice(free_cells))
-        compute_conditions(m)
-    return m, N
-
-
 def _base_tile(m, ci, cj, M, s=0):
     """One base-level CoreItem for core-index (ci, cj), M x M cells,
     origin s - same (s + ci*M, s + cj*M) convention as build_framed_map/
@@ -565,7 +346,7 @@ def test_links_id_out_is_last_cell_inside_own_tile():
 
 
 def test_candidate_links_start_at_candidates_of_the_map():
-    """Pyramid.candidate_links() (replaces the .placement_reach field,
+    """Pyramid.test.candidate_links() (replaces the .placement_reach field,
     removed 2026-11-07) is exactly the part of .links whose id_in the map
     itself marks PlacementStatus.candidate - is_candidate's global layout
     and the map's own .placement_status agree, for every one of the 49 base
@@ -579,7 +360,7 @@ def test_candidate_links_start_at_candidates_of_the_map():
             Base.update_links(core)
             expected = {t for t in core.links
                         if m[t[0]].placement_status == PlacementStatus.candidate}
-            assert Pyramid.candidate_links(core) == expected
+            assert Pyramid.test.candidate_links(core) == expected
             if expected:
                 checked_nonempty = True
     assert checked_nonempty, "expected at least one tile with a candidate-started triple"
@@ -690,21 +471,23 @@ def test_onepass_from_state_only_matches_preprocessed_map():
     exactly the .links of the same passes run on the CPU-preprocessed map.
     onepass is analysis only (2026-11-16): no .state changes."""
     n, M = 7, 3
-    late = {}
+    late = set()
     while True:
-        # onepass reruns the pass with the candidates the n-ary facts show
-        # contradictory suspended (2026-11-13); the n-ary step writes into
-        # the map, so every run starts from a freshly built one
+        # onepass reruns the pass with the refuted candidates suspended - found
+        # by the pyramid ((c, c) in .blocked, 2026-11-21) or through n-ary
+        # facts (2026-11-13); the n-ary step writes into the map, so every
+        # run starts from a freshly built one
         m, N = build_swept_map(n, M)
         ref = DeviceMemory(m, M)
-        Base.suspend_contradictory(ref, late)     # onepass's step after init_map (2026-11-12)
+        Base.suspend_contradictory(ref, late)     # onepass's step after init_map
         Pyramid.upward(ref)
         Pyramid.downward(ref)
-        new = Base.contradictory_after_nary(ref)
+        new = {p[0] for t in ref.pyramid[0].flat for p in t.blocked if p[0] == p[1]} - ref.suspended
+        new |= set(Base.contradictory_after_nary(ref)) | set(ref.nary_contradictory)
         if not new:
             break
-        late.update(new)
-    assert set(late) == {(4, 15), (4, 17), (5, 5)}
+        late |= new
+    assert late == {(3, 5), (4, 15), (4, 17), (5, 5)}      # (3,5) from single links, the rest n-ary
 
     mem = DeviceMemory(_state_only_copy(m), M)
     after = Pyramid.onepass(mem)
@@ -713,24 +496,24 @@ def test_onepass_from_state_only_matches_preprocessed_map():
     for idx in np.ndindex(after.shape):
         assert after[idx].links == ref.map_after[idx].links, idx
         assert mem.map[idx].state == m[idx].state, idx
-    assert set(mem.refuted) == mem.suspended == ref.suspended
+    assert mem.refuted == mem.suspended == ref.suspended
 
 
-def test_analyse_and_unblock_reaches_a_stable_state():
-    """The CPU cycle without decisions (Pyramid.analyse_and_unblock,
-    2026-11-16): pass, unblocking step (block the refuted candidates, fill
+def test_analyse_and_block_explicit_reaches_a_stable_state():
+    """The CPU cycle without decisions (Pyramid.analyse_and_block_explicit,
+    2026-11-16): pass, block-explicit step (block the refuted candidates, fill
     the seats that makes), pass ... until a pass refutes nothing. Seed 2
     with its open seats filled (seed 0's cannot all be filled), the
     build_swept_map layout: one round blocks (16,15) and (16,17) - they force
     seats that block each other (2026-11-12) - and fills four seats. One more
     pass on the final state, step by step, refutes nothing and gives the
     same .links."""
-    from test_nary_superlattice import completable_swept_map   # it imports this module
+    from originalMaps import completable_swept_map
     n, M = 7, 3
     m, _filled = completable_swept_map(n, M, 2)
     mem = DeviceMemory(_state_only_copy(m), M)
-    assert Pyramid.analyse_and_unblock(mem) == 1
-    (before, refuted, seats), = mem.unblock_rounds
+    assert Pyramid.analyse_and_block_explicit(mem) == 1
+    (before, refuted, seats), = mem.block_explicit_rounds
     assert sorted(refuted) == [(16, 15), (16, 17)]
     assert seats == [(17, 14), (17, 16), (18, 12), (18, 16)]
     for c in refuted:
@@ -738,9 +521,9 @@ def test_analyse_and_unblock_reaches_a_stable_state():
 
     ref = DeviceMemory(_state_only_copy(mem.map), M)
     Base.init_map(ref)
-    assert Base.suspend_contradictory(ref) == set()
     Pyramid.upward(ref)
     Pyramid.downward(ref)
+    assert not any(p[0] == p[1] for t in ref.pyramid[0].flat for p in t.blocked)   # nothing refuted
     assert Base.contradictory_after_nary(ref) == {} and ref.nary_contradictory == {}
     for idx in np.ndindex(mem.map_after.shape):
         assert mem.map_after[idx].links == ref.map_after[idx].links, idx
@@ -1116,56 +899,4 @@ def test_forced_by_on_realm_matches_initial_map_for_a_corner_core():
         for j in range(col_start, col_end):
             assert actual[i - row_start, j - col_start].forced_by == whole[i, j].forced_by
 
-
-def test_collapse_synced_ids_simplifies_a_triple_and_updates_forces():
-    """bruteforce.collapse_synced_ids (implemented 2026-11-01, step 1 of
-    Ivo's own base-level ordering): replacing id1/id2 with id0 wherever
-    they appear as .forced_by condition members collapses a triple down to
-    a pair via plain frozenset dedup ("creating more links"), and
-    update_forces(m) at the end keeps .forces consistent with the
-    now-simplified .forced_by - without touching the CoreItem pyramid at
-    all (not even built here), matching "don't recompute the tile yet"."""
-    m = np.empty((5, 5), dtype=object)
-    for i in range(5):
-        for j in range(5):
-            m[i, j] = SquareItem()
-
-    id0, id1, id2, idx = (0, 0), (1, 1), (2, 2), (3, 3)
-    target = (4, 4)
-    m[id0].placement_status = PlacementStatus.candidate
-    triple = frozenset({(id1, PlacementStatus.unknown),
-                         (id2, PlacementStatus.unknown),
-                         (idx, PlacementStatus.unknown)})
-    m[target].forced_by = {triple}
-
-    collapse_synced_ids(m, id0, {id1, id2})
-
-    assert m[target].forced_by == {
-        frozenset({(id0, PlacementStatus.candidate), (idx, PlacementStatus.unknown)})}
-    assert any(b == target for b, _conditions in m[id0].forces)
-
-
-def test_collapse_synced_ids_collapses_a_pair_entirely_into_a_single_link():
-    """The further edge of the triple->pair test above: when EVERY member
-    of a condition maps to the same id0 (a pair {id1, id2} with both
-    syncing), the frozenset rebuild in collapse_synced_ids produces the
-    identical (id0, status) tuple once per original member, so it
-    collapses all the way to a size-1 condition - "(id0, id0)" becoming
-    plain id0, exactly the old pipeline's own single-link fact (.links'
-    own shape) - with no special-case code needed for it, same frozenset
-    dedup mechanism as the partial (triple->pair) case."""
-    m = np.empty((5, 5), dtype=object)
-    for i in range(5):
-        for j in range(5):
-            m[i, j] = SquareItem()
-
-    id0, id1, id2 = (0, 0), (1, 1), (2, 2)
-    target = (4, 4)
-    m[id0].placement_status = PlacementStatus.candidate
-    pair = frozenset({(id1, PlacementStatus.unknown), (id2, PlacementStatus.unknown)})
-    m[target].forced_by = {pair}
-
-    collapse_synced_ids(m, id0, {id1, id2})
-
-    assert m[target].forced_by == {frozenset({(id0, PlacementStatus.candidate)})}
 

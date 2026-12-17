@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.25 (MiKTeX 24.1) (preloaded format=pdflatex 2026.11.14)  14 NOV 2026 21:27
+This is pdfTeX, Version 3.141592653-2.6-1.40.25 (MiKTeX 24.1) (preloaded format=pdflatex 2026.11.14)  27 NOV 2026 18:14
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -576,12 +576,22 @@ Package: booktabs 2020/01/12 v1.61803398 Publication quality tables
 \@lastruleclass=\count303
 \@thisrulewidth=\dimen290
 )
+(C:\Users\IvoKn\AppData\Local\Programs\MiKTeX\tex/latex/tools\array.sty
+Package: array 2023/10/16 v2.5g Tabular extension package (FMi)
+\col@sep=\dimen291
+\ar@mcellbox=\box66
+\extrarowheight=\dimen292
+\NC@list=\toks40
+\extratabsurround=\skip53
+\backup@length=\skip54
+\ar@cellbox=\box67
+)
 (C:\Users\IvoKn\AppData\Local\Programs\MiKTeX\tex/latex/enumitem\enumitem.sty
 Package: enumitem 2025/02/06 v3.11 Customized lists
-\labelindent=\skip53
-\enit@outerparindent=\dimen291
-\enit@toks=\toks40
-\enit@inbox=\box66
+\labelindent=\skip55
+\enit@outerparindent=\dimen293
+\enit@toks=\toks41
+\enit@inbox=\box68
 \enit@count@id=\count304
 \enitdp@description=\count305
 )
@@ -643,7 +653,7 @@ Package: kvoptions 2022-06-15 v3.15 Key value format for package options (HO)
 Package: etoolbox 2020/10/05 v2.5k e-TeX tools for LaTeX (JAW)
 \etb@tempcnta=\count307
 )
-\@linkdim=\dimen292
+\@linkdim=\dimen294
 \Hy@linkcounter=\count308
 \Hy@pagecounter=\count309
 
@@ -676,7 +686,7 @@ Package hyperref Info: Bookmarks ON on input line 4448.
 Package: url 2013/09/16  ver 3.4  Verb mode for urls, etc.
 )
 LaTeX Info: Redefining \url on input line 4786.
-\XeTeXLinkMargin=\dimen293
+\XeTeXLinkMargin=\dimen295
 
 (C:\Users\IvoKn\AppData\Local\Programs\MiKTeX\tex/generic/bitset\bitset.sty
 Package: bitset 2019/12/09 v1.3 Handle bit-vector datatype (HO)
@@ -687,8 +697,8 @@ Package: bigintcalc 2019/12/15 v1.5 Expandable calculations on big integers (HO
 )
 ))
 \Fld@menulength=\count312
-\Field@Width=\dimen294
-\Fld@charsize=\dimen295
+\Field@Width=\dimen296
+\Fld@charsize=\dimen297
 Package hyperref Info: Hyper figures OFF on input line 6065.
 Package hyperref Info: Link nesting OFF on input line 6070.
 Package hyperref Info: Hyper index ON on input line 6073.
@@ -728,9 +738,9 @@ Package: uniquecounter 2019/12/15 v1.4 Provide unlimited unique counter (HO)
 Package uniquecounter Info: New unique counter `rerunfilecheck' on input line 2
 85.
 )
-\Hy@SectionHShift=\skip54
+\Hy@SectionHShift=\skip56
 )
-LaTeX Font Info:    Trying to load font information for T1+lmr on input line 48
+LaTeX Font Info:    Trying to load font information for T1+lmr on input line 52
 .
 
 (C:\Users\IvoKn\AppData\Local\Programs\MiKTeX\tex/latex/lm\t1lmr.fd
@@ -740,28 +750,28 @@ File: t1lmr.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 tex.def
 File: l3backend-pdftex.def 2024-01-04 L3 backend support: PDF output (pdfTeX)
 \l__color_backend_stack_int=\count318
-\l__pdf_internal_box=\box67
+\l__pdf_internal_box=\box69
 ) (foundation.aux)
 \openout1 = `foundation.aux'.
 
-LaTeX Font Info:    Checking defaults for OML/cmm/m/it on input line 48.
-LaTeX Font Info:    ... okay on input line 48.
-LaTeX Font Info:    Checking defaults for OMS/cmsy/m/n on input line 48.
-LaTeX Font Info:    ... okay on input line 48.
-LaTeX Font Info:    Checking defaults for OT1/cmr/m/n on input line 48.
-LaTeX Font Info:    ... okay on input line 48.
-LaTeX Font Info:    Checking defaults for T1/cmr/m/n on input line 48.
-LaTeX Font Info:    ... okay on input line 48.
-LaTeX Font Info:    Checking defaults for TS1/cmr/m/n on input line 48.
-LaTeX Font Info:    ... okay on input line 48.
-LaTeX Font Info:    Checking defaults for OMX/cmex/m/n on input line 48.
-LaTeX Font Info:    ... okay on input line 48.
-LaTeX Font Info:    Checking defaults for U/cmr/m/n on input line 48.
-LaTeX Font Info:    ... okay on input line 48.
-LaTeX Font Info:    Checking defaults for PD1/pdf/m/n on input line 48.
-LaTeX Font Info:    ... okay on input line 48.
-LaTeX Font Info:    Checking defaults for PU/pdf/m/n on input line 48.
-LaTeX Font Info:    ... okay on input line 48.
+LaTeX Font Info:    Checking defaults for OML/cmm/m/it on input line 52.
+LaTeX Font Info:    ... okay on input line 52.
+LaTeX Font Info:    Checking defaults for OMS/cmsy/m/n on input line 52.
+LaTeX Font Info:    ... okay on input line 52.
+LaTeX Font Info:    Checking defaults for OT1/cmr/m/n on input line 52.
+LaTeX Font Info:    ... okay on input line 52.
+LaTeX Font Info:    Checking defaults for T1/cmr/m/n on input line 52.
+LaTeX Font Info:    ... okay on input line 52.
+LaTeX Font Info:    Checking defaults for TS1/cmr/m/n on input line 52.
+LaTeX Font Info:    ... okay on input line 52.
+LaTeX Font Info:    Checking defaults for OMX/cmex/m/n on input line 52.
+LaTeX Font Info:    ... okay on input line 52.
+LaTeX Font Info:    Checking defaults for U/cmr/m/n on input line 52.
+LaTeX Font Info:    ... okay on input line 52.
+LaTeX Font Info:    Checking defaults for PD1/pdf/m/n on input line 52.
+LaTeX Font Info:    ... okay on input line 52.
+LaTeX Font Info:    Checking defaults for PU/pdf/m/n on input line 52.
+LaTeX Font Info:    ... okay on input line 52.
 
 *geometry* driver: auto-detecting
 *geometry* detected driver: pdftex
@@ -771,14 +781,14 @@ LaTeX Font Info:    ... okay on input line 48.
 * layout: <same size as paper>
 * layoutoffset:(h,v)=(0.0pt,0.0pt)
 * modes: 
-* h-part:(L,W,R)=(108.12047pt, 381.26694pt, 108.12047pt)
+* h-part:(L,W,R)=(96.73936pt, 404.02914pt, 96.73936pt)
 * v-part:(T,H,B)=(96.73936pt, 640.18701pt, 108.12047pt)
 * \paperwidth=597.50787pt
 * \paperheight=845.04684pt
-* \textwidth=381.26694pt
+* \textwidth=404.02914pt
 * \textheight=640.18701pt
-* \oddsidemargin=35.85048pt
-* \evensidemargin=35.85048pt
+* \oddsidemargin=24.46938pt
+* \evensidemargin=24.46938pt
 * \topmargin=-12.53062pt
 * \headheight=12.0pt
 * \headsep=25.0pt
@@ -802,16 +812,16 @@ LaTeX Font Info:    ... okay on input line 48.
 ii
 [Loading MPS to PDF converter (version 2006.09.02).]
 \scratchcounter=\count319
-\scratchdimen=\dimen296
-\scratchbox=\box68
+\scratchdimen=\dimen298
+\scratchbox=\box70
 \nofMPsegments=\count320
 \nofMParguments=\count321
-\everyMPshowfont=\toks41
+\everyMPshowfont=\toks42
 \MPscratchCnt=\count322
-\MPscratchDim=\dimen297
+\MPscratchDim=\dimen299
 \MPnumerator=\count323
 \makeMPintoPDFobject=\count324
-\everyMPtoPDFconversion=\toks42
+\everyMPtoPDFconversion=\toks43
 )
 (C:\Users\IvoKn\AppData\Local\Programs\MiKTeX\tex/latex/epstopdf-pkg\epstopdf-b
 ase.sty
@@ -826,132 +836,196 @@ File: epstopdf-sys.cfg 2021/03/18 v2.0 Configuration of epstopdf for MiKTeX
 Package caption Info: Begin \AtBeginDocument code.
 Package caption Info: hyperref package is loaded.
 Package caption Info: End \AtBeginDocument code.
-Package hyperref Info: Link coloring OFF on input line 48.
+Package hyperref Info: Link coloring OFF on input line 52.
  (foundation.out) (foundation.out)
 \@outlinefile=\write4
 \openout4 = `foundation.out'.
 
 LaTeX Font Info:    Trying to load font information for T1+lmss on input line 5
-0.
+4.
 
 (C:\Users\IvoKn\AppData\Local\Programs\MiKTeX\tex/latex/lm\t1lmss.fd
 File: t1lmss.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
 LaTeX Font Info:    Trying to load font information for OT1+lmr on input line 5
-0.
+4.
 
 (C:\Users\IvoKn\AppData\Local\Programs\MiKTeX\tex/latex/lm\ot1lmr.fd
 File: ot1lmr.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
 LaTeX Font Info:    Trying to load font information for OML+lmm on input line 5
-0.
+4.
 
 (C:\Users\IvoKn\AppData\Local\Programs\MiKTeX\tex/latex/lm\omllmm.fd
 File: omllmm.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
 LaTeX Font Info:    Trying to load font information for OMS+lmsy on input line 
-50.
+54.
 
 (C:\Users\IvoKn\AppData\Local\Programs\MiKTeX\tex/latex/lm\omslmsy.fd
 File: omslmsy.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
 LaTeX Font Info:    Trying to load font information for OMX+lmex on input line 
-50.
+54.
 
 (C:\Users\IvoKn\AppData\Local\Programs\MiKTeX\tex/latex/lm\omxlmex.fd
 File: omxlmex.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <12> on input line 50.
+(Font)              <12> on input line 54.
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <8> on input line 50.
+(Font)              <8> on input line 54.
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <6> on input line 50.
-LaTeX Font Info:    Trying to load font information for U+msa on input line 50.
+(Font)              <6> on input line 54.
+LaTeX Font Info:    Trying to load font information for U+msa on input line 54.
 
 
 (C:\Users\IvoKn\AppData\Local\Programs\MiKTeX\tex/latex/amsfonts\umsa.fd
 File: umsa.fd 2013/01/14 v3.01 AMS symbols A
 )
-LaTeX Font Info:    Trying to load font information for U+msb on input line 50.
+LaTeX Font Info:    Trying to load font information for U+msb on input line 54.
 
 
 (C:\Users\IvoKn\AppData\Local\Programs\MiKTeX\tex/latex/amsfonts\umsb.fd
 File: umsb.fd 2013/01/14 v3.01 AMS symbols B
 )
 LaTeX Font Info:    Trying to load font information for T1+lmtt on input line 5
-4.
+8.
 
 (C:\Users\IvoKn\AppData\Local\Programs\MiKTeX\tex/latex/lm\t1lmtt.fd
 File: t1lmtt.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
-Overfull \hbox (5.5531pt too wide) in paragraph at lines 54--55
-\T1/lmr/m/n/10 and \T1/lmtt/m/n/10 bruteforce.compute_conditions\T1/lmr/m/n/10 
-) by \T1/lmtt/m/n/10 docs/foundation/examples.py\T1/lmr/m/n/10 . State-ments
- []
-
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <9> on input line 61.
+(Font)              <10> on input line 64.
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <5> on input line 61.
+(Font)              <7> on input line 64.
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <10> on input line 81.
-LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <7> on input line 81.
-[1
+(Font)              <5> on input line 64.
+ [1
 
 {C:/Users/IvoKn/AppData/Local/MiKTeX/fonts/map/pdftex/pdftex.map}{C:/Users/IvoK
 n/AppData/Local/Programs/MiKTeX/fonts/enc/dvips/lm/lm-ec.enc}{C:/Users/IvoKn/Ap
-pData/Local/Programs/MiKTeX/fonts/enc/dvips/lm/lm-mathit.enc}{C:/Users/IvoKn/Ap
 pData/Local/Programs/MiKTeX/fonts/enc/dvips/lm/lm-mathsy.enc}{C:/Users/IvoKn/Ap
-pData/Local/Programs/MiKTeX/fonts/enc/dvips/lm/lm-rm.enc}]
+pData/Local/Programs/MiKTeX/fonts/enc/dvips/lm/lm-rm.enc}{C:/Users/IvoKn/AppDat
+a/Local/Programs/MiKTeX/fonts/enc/dvips/lm/lm-mathit.enc}]
+LaTeX Font Info:    External font `lmex10' loaded for size
+(Font)              <9> on input line 194.
 LaTeX Font Info:    Trying to load font information for OT1+lmtt on input line 
-121.
+205.
 
 (C:\Users\IvoKn\AppData\Local\Programs\MiKTeX\tex/latex/lm\ot1lmtt.fd
 File: ot1lmtt.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 ) [2{C:/Users/IvoKn/AppData/Local/Programs/MiKTeX/fonts/enc/dvips/lm/lm-rmtt.en
 c}]
+[3]
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <14.4> on input line 238.
+(Font)              <14.4> on input line 402.
 
-[3] [4]
-Overfull \hbox (5.28613pt too wide) in paragraph at lines 671--672
-\T1/lmr/m/n/10 able from $\OML/lmm/m/it/10 Z$ \T1/lmr/m/n/10 over links: $[]\OT
-1/lmr/m/n/10 (\OML/lmm/m/it/10 Z\OT1/lmr/m/n/10 ) \OMS/lmsy/m/n/10 ) []\OT1/lmr
-/m/n/10 ([])$\T1/lmr/m/n/10 . Here: $\OMS/lmsy/m/n/10 f\OT1/lmr/m/n/10 (5\OML/l
-mm/m/it/10 ; \OT1/lmr/m/n/10 4)\OML/lmm/m/it/10 ; \OT1/lmr/m/n/10 (3\OML/lmm/m/
-it/10 ; \OT1/lmr/m/n/10 5)\OML/lmm/m/it/10 ; \OT1/lmr/m/n/10 (7\OML/lmm/m/it/10
- ; \OT1/lmr/m/n/10 6)\OML/lmm/m/it/10 ; \OT1/lmr/m/n/10 (7\OML/lmm/m/it/10 ; \O
-T1/lmr/m/n/10 8)\OMS/lmsy/m/n/10 g$\T1/lmr/m/n/10 . 
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 402.
+
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `\times' on input line 402.
+
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 402.
+
+[4] [5] [6] [7] [8] [9]
+! Missing $ inserted.
+<inserted text> 
+                $
+l.1893 ...ck-explicit}, \code{docs/block_explicit}
+                                                  ). Blocked cells have two ...
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+
+! Extra }, or forgotten $.
+<recently read> \egroup 
+                        
+l.1893 ...ck-explicit}, \code{docs/block_explicit}
+                                                  ). Blocked cells have two ...
+I've deleted a group-closing symbol because it seems to be
+spurious, as in `$x}$'. But perhaps the } is legitimate and
+you forgot something else, as in `\hbox{$x}'. In such cases
+the way to recover is to insert both the forgotten and the
+deleted material, e.g., by typing `I$}'.
+
+! Missing $ inserted.
+<inserted text> 
+                $
+l.1894 \begin{center}
+                     \small
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+
+! Missing \endgroup inserted.
+<inserted text> 
+                \endgroup 
+l.1894 \begin{center}
+                     \small
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+
+
+Overfull \hbox (43.58958pt too wide) in paragraph at lines 1893--1894
+\T1/lmr/m/n/10 mented as a CPU place-ment step (see \T1/lmr/m/it/10 Block-expli
+cit\T1/lmr/m/n/10 , \T1/lmtt/m/n/10 docs/block$[]\OML/lmm/m/it/10 xplicit\OT1/l
+mr/m/n/10 )\OML/lmm/m/it/10 :Blockedcellshavetwoorigins \OT1/lmr/m/n/10 :$ 
  []
 
-[5] [6] [7]
-Underfull \hbox (badness 2197) in paragraph at lines 1061--1061
-[]\T1/lmr/m/n/9 square placed; di-ag-o-nal neigh-
- []
 
+! LaTeX Error: \begin{document} ended by \end{center}.
 
-Underfull \hbox (badness 3568) in paragraph at lines 1067--1067
-[]\T1/lmr/m/n/9 aliases cho-sen, their di-ag-o-nals
- []
+See the LaTeX manual or LaTeX Companion for explanation.
+Type  H <return>  for immediate help.
+ ...                                              
+                                                  
+l.1903 \end{center}
+                   
+Your command was ignored.
+Type  I <command> <return>  to replace it with another command,
+or  <return>  to continue without it.
 
-[8] (foundation.aux)
+! Missing } inserted.
+<inserted text> 
+                }
+l.1903 \end{center}
+                   
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+
+! Extra \endgroup.
+<recently read> \endgroup 
+                          
+l.1903 \end{center}
+                   
+Things are pretty mixed up, but I think the worst is over.
+
+[10] (foundation.aux)
  ***********
 LaTeX2e <2023-11-01> patch level 1
 L3 programming layer <2024-01-04>
  ***********
 Package rerunfilecheck Info: File `foundation.out' has not changed.
-(rerunfilecheck)             Checksum: 1D28569EDFEB4F98D425C94193978B62;1785.
+(rerunfilecheck)             Checksum: 6D87F2177349FCD595BD2A441C2280B8;1780.
  ) 
 Here is how much of TeX's memory you used:
- 23549 strings out of 474486
- 442200 string characters out of 5743754
- 1964542 words of memory out of 5000000
- 45370 multiletter control sequences out of 15000+600000
- 655313 words of font info for 107 fonts, out of 8000000 for 9000
+ 23721 strings out of 474486
+ 445285 string characters out of 5743754
+ 2000542 words of memory out of 5000000
+ 45537 multiletter control sequences out of 15000+600000
+ 658084 words of font info for 108 fonts, out of 8000000 for 9000
  1141 hyphenation exceptions out of 8191
- 102i,15n,107p,586b,821s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 102i,15n,107p,532b,884s stack positions out of 10000i,1000n,20000p,200000b,200000s
 <C:/Users/IvoKn/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmbx10.pf
 b><C:/Users/IvoKn/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmbx12.pf
 b><C:/Users/IvoKn/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmbx9.pfb
@@ -977,9 +1051,9 @@ n/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmsy8.pfb><C:/Users/IvoKn
 AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmtt10.pfb><C:/Users/IvoKn/
 AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmtt9.pfb><C:/Users/IvoKn/A
 ppData/Local/Programs/MiKTeX/fonts/type1/public/amsfonts/symbols/msam10.pfb>
-Output written on foundation.pdf (8 pages, 519667 bytes).
+Output written on foundation.pdf (10 pages, 555607 bytes).
 PDF statistics:
- 250 PDF objects out of 1000 (max. 8388607)
- 35 named destinations out of 1000 (max. 500000)
+ 261 PDF objects out of 1000 (max. 8388607)
+ 37 named destinations out of 1000 (max. 500000)
  89 words of extra memory for PDF output out of 10000 (max. 10000000)
 

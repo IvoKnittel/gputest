@@ -29,9 +29,9 @@ import json
 
 import numpy as np
 
-from cores import Pyramid, Base, DUMMY
-import cores
-from map_of_squares import StateEnum
+from algo.cores import Pyramid, Base, DUMMY
+from algo import cores
+from algo.map_of_squares import StateEnum
 
 _STATE = {StateEnum.free: 0, StateEnum.chosen: 1, StateEnum.blocked: 2}
 
@@ -970,7 +970,7 @@ def candidate_entries(mem):
     candidate's chain enters a base tile (2026-11-14, Ivo: "the result we
     are interested in [is] the entries for each tile from (possibly
     far-away) candidates"): a cell y of tile T is an entry of c if c
-    forces y (Base.claimed: single links and n-ary facts) and y is
+    forces y (Base.test.global_closure: single links and n-ary facts) and y is
     - forced through a single link from a cell of c's chain outside T, or
     - one of c's n-ary collapse targets (mem.collapsed - the fact the
       n-ary step gave to T), or
@@ -992,7 +992,7 @@ def candidate_entries(mem):
     for c in np.ndindex(m.shape):
         if m[c].state != StateEnum.free or not Pyramid.is_candidate(c):
             continue
-        chain = Base.claimed(mem, c, forcers) | {c}
+        chain = Base.test.global_closure(mem, c, forcers) | {c}
         cells = {c} | {y for (cc, y) in mem.collapsed if cc == c}
         for x in chain:
             for y in forcers.get(x, ()):
@@ -1181,12 +1181,12 @@ def render_blocking_html(mem, path, title, note=""):
     from a candidate blocks the path of a candidate from another placement
     tile, and a candidate that is self-blocking. Mark the blocking cells and
     the blocked candidates in the maps"):
-    - every blocking pair (c1, c2): the cells each forces (Base.claimed)
+    - every blocking pair (c1, c2): the cells each forces (Base.test.global_closure)
       tinted in its own colour, both candidates outlined, and every pair of
-      cells that block each other (Base.blocking_cells) marked red and
+      cells that block each other (Base.test.blocking_cells) marked red and
       joined;
     - every refuted candidate c (mem.refuted, the pass's report - suspended
-      in the pass, to be blocked by the CPU's unblocking step): its chain and
+      in the pass, to be blocked by the CPU's block-explicit step): its chain and
       its blocking cell pairs, up to its first contradiction."""
     m = mem.map
     rows, cols = m.shape
@@ -1201,10 +1201,11 @@ def render_blocking_html(mem, path, title, note=""):
     for c1, c2 in sorted(p for p in blocked if p[0] != p[1]):
         panels.append({
             "kind": "pair", "cands": [_key(c1), _key(c2)], "tiles": [ptile(c1), ptile(c2)],
-            "chains": [sorted(_key(x) for x in Base.claimed(mem, c, forcers)) for c in (c1, c2)],
-            "pairs": sorted([_key(x), _key(y)] for x, y in Base.blocking_cells(mem, c1, c2)),
+            "chains": [sorted(_key(x) for x in Base.test.global_closure(mem, c, forcers)) for c in (c1, c2)],
+            "pairs": sorted([_key(x), _key(y)] for x, y in Base.test.blocking_cells(mem, c1, c2)),
         })
-    for c, (chain, pairs) in sorted(mem.refuted.items()):
+    for c in sorted(mem.refuted):
+        chain, pairs = Base.test.refutation(mem, c)
         panels.append({
             "kind": "self", "cands": [_key(c)], "tiles": [ptile(c)],
             "chains": [sorted(_key(x) for x in chain if x != c)],
@@ -1328,12 +1329,333 @@ for (const p of DATA.panels) {
   const h = document.createElement("h2");
   h.textContent = p.kind === "pair" ? `(${p.cands[0]}) and (${p.cands[1]}) block each other` : `(${p.cands[0]}) blocks itself`;
   const sub = document.createElement("p"); sub.className = "sub";
-  sub.textContent = (p.kind === "pair" ? `placement tiles (${p.tiles[0]}) and (${p.tiles[1]})` : `placement tile (${p.tiles[0]}) - refuted: suspended in the pass, blocked by the CPU's unblocking step`) +
+  sub.textContent = (p.kind === "pair" ? `placement tiles (${p.tiles[0]}) and (${p.tiles[1]})` : `placement tile (${p.tiles[0]}) - refuted: suspended in the pass, blocked by the CPU's block-explicit step`) +
     ` · ${p.pairs.length} blocking cell pair${p.pairs.length === 1 ? "" : "s"}`;
   card.append(h, sub, map(p)); grid.appendChild(card);
 }
 if (!DATA.panels.length) { const e = document.createElement("p"); e.className = "lede"; e.textContent = "No blocking pair and no self-blocking candidate."; grid.appendChild(e); }
 </script>
 </body>
+</html>
+"""
+
+
+def render_refutation_steps_html(path, title, note, data):
+    """A refutation step by step (2026-11-21): one card per step, each with
+    the map of squares and real space side by side. data: {"states": rows of
+    0/1/2, "rows": [r0, r1], "cols": [c0, c1] (the crop, map of squares),
+    "candidate": [r, c], "steps": [{"title", "text", "chain": cells so far,
+    "new": cells added in this step, "links": [[from, to, "single"|"nary"]],
+    "pixels": [[pixel, cell]] - the pixel each new cell is the last square
+    for, "pairs": [[x, y]] - cells blocking each other, "hole": pixel or
+    None, optional "states": the board of this step if it differs}]}.
+    Cells as [r, c]."""
+    page = _STEPS_TEMPLATE.replace("__TITLE__", html.escape(title))
+    page = page.replace("__NOTE__", html.escape(note))
+    page = page.replace("__DATA__", json.dumps(data))
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(page)
+    return path
+
+
+_STEPS_TEMPLATE = r"""<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one card per step, map of squares and real space side by side; stacks on narrow screens. */
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --fg: #1b2230; --muted: #5d6676; --rule: #d5dae2; --grid: #dde1e7;
+  --chosen: #24525f; --blocked: #c9ced8; --hatch: #8f978e; --cand: #c27a12; --cand-tint: #f6dfb6;
+  --new: #2c7da0; --nary: #8a3fc4; --bad: #c0392b; --bad-tint: #f6d4cf;
+  --sans: "IBM Plex Sans", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #151a1f; --panel: #1c232a; --fg: #e3e7e2; --muted: #a3acb3; --rule: #2e3740; --grid: #333c45;
+  --chosen: #5fb3c4; --blocked: #4a535b; --hatch: #77818a; --cand: #e9a53c; --cand-tint: #5a4320;
+  --new: #6cc0e0; --nary: #c39af0; --bad: #ef6a5a; --bad-tint: #5a2620; color-scheme: dark } }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 var(--sans); }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 40px max(16px, env(safe-area-inset-left, 0px)) 80px; display: grid; gap: 22px; }
+h1 { font-size: 1.5rem; margin: 0; }
+.lede { color: var(--muted); max-width: 75ch; margin: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: .85rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.card { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 16px 18px; display: grid; gap: 10px; }
+.card h2 { font-size: 1.05rem; margin: 0; }
+.card p { margin: 0; max-width: 85ch; }
+.views { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.views figure { margin: 0; display: grid; gap: 4px; min-width: 0; }
+.views figcaption { font-size: .8rem; color: var(--muted); }
+.views svg { max-width: 100%; height: auto; }
+@media (max-width: 760px) { .views { grid-template-columns: 1fr; } }
+</style>
+<div class="wrap">
+  <h1>__TITLE__</h1>
+  <p class="lede">__NOTE__</p>
+  <div class="legend" id="legend"></div>
+  <div id="steps" style="display:grid;gap:18px"></div>
+</div>
+<script>
+const D = __DATA__;
+const NS = "http://www.w3.org/2000/svg";
+const el = (t, a, p) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; };
+const K = p => p[0] + "," + p[1];
+let uid = 0;
+function marker(svg, id, color) {
+  const d = el("defs", {}, svg), m = el("marker", { id, viewBox: "0 0 10 10", refX: 8.5, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto" }, d);
+  el("path", { d: "M0,0 L10,5 L0,10 z", fill: color }, m);
+}
+function mapView(step) {
+  const [r0, r1] = D.rows, [c0, c1] = D.cols, S = 26, M = 22;
+  const W = M + (c1 - c0 + 1) * S + 4, H = M + (r1 - r0 + 1) * S + 4;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H });
+  const id = "m" + (uid++); marker(svg, id + "s", "var(--fg)"); marker(svg, id + "n", "var(--nary)");
+  const X = c => M + (c - c0) * S, Y = r => M + (r - r0) * S, cx = p => X(p[1]) + S / 2, cy = p => Y(p[0]) + S / 2;
+  const chain = new Set(step.chain.map(K)), nw = new Set(step.new.map(K));
+  for (let c = c0; c <= c1; c++) el("text", { x: X(c) + S / 2, y: M - 7, "text-anchor": "middle", "font-size": 9, fill: "var(--muted)" }, svg).textContent = c;
+  for (let r = r0; r <= r1; r++) el("text", { x: M - 5, y: Y(r) + S / 2 + 3, "text-anchor": "end", "font-size": 9, fill: "var(--muted)" }, svg).textContent = r;
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    const s = (step.states || D.states)[r][c], k = r + "," + c;
+    let fill = s === 1 ? "var(--chosen)" : s === 2 ? "var(--blocked)" : "var(--panel)";
+    if (chain.has(k)) fill = "var(--cand-tint)";
+    el("rect", { x: X(c), y: Y(r), width: S, height: S, fill, stroke: "var(--grid)" }, svg);
+    if (s === 2) el("path", { d: `M${X(c)+3},${Y(r)+S-3} L${X(c)+S-3},${Y(r)+3}`, stroke: "var(--hatch)", "stroke-width": 1 }, svg);
+    if (nw.has(k)) el("rect", { x: X(c) + 2, y: Y(r) + 2, width: S - 4, height: S - 4, fill: "none", stroke: "var(--new)", "stroke-width": 2.4 }, svg);
+  }
+  const z = D.candidate;
+  el("rect", { x: X(z[1]) + 1.5, y: Y(z[0]) + 1.5, width: S - 3, height: S - 3, fill: "none", stroke: "var(--cand)", "stroke-width": 3 }, svg);
+  el("text", { x: cx(z), y: cy(z) + 4, "text-anchor": "middle", "font-size": 11, "font-weight": 600, fill: "var(--fg)" }, svg).textContent = "Z";
+  for (const [a, b, kind] of step.links) {
+    let x1 = cx(a), y1 = cy(a), x2 = cx(b), y2 = cy(b); const L = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / L, uy = (y2 - y1) / L;
+    x1 += ux * 7; y1 += uy * 7; x2 -= ux * 9; y2 -= uy * 9;
+    el("line", { x1, y1, x2, y2, stroke: kind === "nary" ? "var(--nary)" : "var(--fg)", "stroke-width": 1.6, "stroke-dasharray": kind === "nary" ? "4 3" : "none", "marker-end": `url(#${id}${kind === "nary" ? "n" : "s"})` }, svg);
+  }
+  for (const [a, b] of step.pairs) {
+    el("line", { x1: cx(a), y1: cy(a), x2: cx(b), y2: cy(b), stroke: "var(--bad)", "stroke-width": 2 }, svg);
+    for (const t of [a, b]) el("circle", { cx: cx(t), cy: cy(t), r: S * 0.4, fill: "none", stroke: "var(--bad)", "stroke-width": 2 }, svg);
+  }
+  return svg;
+}
+function realView(step) {
+  const [r0, r1] = D.rows, [c0, c1] = D.cols, P = 24, M = 22, nr = r1 - r0 + 2, nc = c1 - c0 + 2;
+  const W = M + nc * P + 4, H = M + nr * P + 4;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H });
+  const X = c => M + (c - c0) * P, Y = r => M + (r - r0) * P;
+  const cid = "c" + (uid++);
+  const clip = el("clipPath", { id: cid }, el("defs", {}, svg)); el("rect", { x: M, y: M, width: nc * P, height: nr * P }, clip);
+  const g = el("g", { "clip-path": `url(#${cid})` }, svg);
+  for (let c = c0; c <= c1 + 1; c++) el("text", { x: X(c) + P / 2, y: M - 7, "text-anchor": "middle", "font-size": 9, fill: "var(--muted)" }, svg).textContent = c;
+  for (let r = r0; r <= r1 + 1; r++) el("text", { x: M - 5, y: Y(r) + P / 2 + 3, "text-anchor": "end", "font-size": 9, fill: "var(--muted)" }, svg).textContent = r;
+  if (step.hole) el("rect", { x: X(step.hole[1]), y: Y(step.hole[0]), width: P, height: P, fill: "var(--bad-tint)" }, g);
+  const ST = step.states || D.states, rows = ST.length, cols = ST[0].length;
+  const sq = (p, d) => ({ x: X(p[1]) + d, y: Y(p[0]) + d, width: 2 * P - 2 * d, height: 2 * P - 2 * d });
+  for (let r = Math.max(0, r0 - 1); r <= Math.min(rows - 1, r1); r++) for (let c = Math.max(0, c0 - 1); c <= Math.min(cols - 1, c1); c++)
+    if (ST[r][c] === 1) el("rect", Object.assign(sq([r, c], 0), { fill: "var(--chosen)", "fill-opacity": .3, stroke: "var(--chosen)", "stroke-width": 1.4 }), g);
+  for (let r = r0; r <= r1 + 1; r++) for (let c = c0; c <= c1 + 1; c++) el("rect", { x: X(c), y: Y(r), width: P, height: P, fill: "none", stroke: "var(--grid)" }, g);
+  const nw = new Set(step.new.map(K));
+  for (const p of step.chain) {
+    const isNew = nw.has(K(p));
+    el("rect", Object.assign(sq(p, 2), { fill: "var(--cand-tint)", "fill-opacity": .55, stroke: isNew ? "var(--new)" : "var(--cand)", "stroke-width": isNew ? 2.4 : 1.4, "stroke-dasharray": isNew ? "none" : "5 3" }), g);
+  }
+  const z = D.candidate;
+  el("rect", Object.assign(sq(z, 1), { fill: "none", stroke: "var(--cand)", "stroke-width": 3 }), g);
+  for (const [px] of step.pixels) el("rect", { x: X(px[1]) + 1, y: Y(px[0]) + 1, width: P - 2, height: P - 2, fill: "none", stroke: "var(--new)", "stroke-width": 2.6 }, g);
+  for (const [a, b] of step.pairs) {
+    const r = Math.max(a[0], b[0]), c = Math.max(a[1], b[1]);
+    el("rect", { x: X(c) + 4, y: Y(r) + 4, width: P - 8, height: P - 8, fill: "var(--bad)" }, g);
+  }
+  if (step.hole) { const x = X(step.hole[1]) + P / 2, y = Y(step.hole[0]) + P / 2;
+    el("path", { d: `M${x-7},${y-7} L${x+7},${y+7} M${x-7},${y+7} L${x+7},${y-7}`, stroke: "var(--bad)", "stroke-width": 2.4 }, g); }
+  el("text", { x: X(z[1]) + P, y: Y(z[0]) + P + 4, "text-anchor": "middle", "font-size": 11, "font-weight": 600, fill: "var(--fg)" }, g).textContent = "Z";
+  return svg;
+}
+const L = document.getElementById("legend");
+for (const [t, c] of [["chosen / placed square", "var(--chosen)"], ["blocked", "var(--blocked)"], ["forced by Z so far", "var(--cand-tint)"]])
+  L.insertAdjacentHTML("beforeend", `<span><svg width="14" height="14"><rect width="14" height="14" fill="${c}"/></svg>${t}</span>`);
+L.insertAdjacentHTML("beforeend", `<span><svg width="14" height="14"><rect x="1" y="1" width="12" height="12" fill="none" stroke="var(--new)" stroke-width="2.4"/></svg>new in this step; in real space also the pixel it is the last square for</span>`);
+L.insertAdjacentHTML("beforeend", `<span><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5" stroke="var(--fg)" stroke-width="1.6"/></svg>single link</span>`);
+L.insertAdjacentHTML("beforeend", `<span><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5" stroke="var(--nary)" stroke-width="1.6" stroke-dasharray="4 3"/></svg>forced by two cells of the chain together (n-ary)</span>`);
+L.insertAdjacentHTML("beforeend", `<span><svg width="14" height="14"><circle cx="7" cy="7" r="6" fill="none" stroke="var(--bad)" stroke-width="2"/></svg>blocking each other; in real space their overlap pixel, red</span>`);
+const host = document.getElementById("steps");
+D.steps.forEach(step => {
+  const card = document.createElement("div"); card.className = "card";
+  card.innerHTML = `<h2>${step.title}</h2><p>${step.text}</p>`;
+  const views = document.createElement("div"); views.className = "views";
+  for (const [label, svg] of [["map of squares", mapView(step)], ["real space", realView(step)]]) {
+    const fig = document.createElement("figure"); fig.appendChild(svg);
+    const cap = document.createElement("figcaption"); cap.textContent = label; fig.appendChild(cap); views.appendChild(fig);
+  }
+  card.appendChild(views); host.appendChild(card);
+});
+</script>
+</html>
+"""
+
+
+def render_case_split_html(path, title, lede, shape, sections):
+    """A step-by-step page for a case split (2026-11-29, Ivo: "create a html
+    explaining it step by step"): a cell that is in no complete cover,
+    although placing it and filling seats ends without a contradiction -
+    only trying every option of one pixel shows it.
+
+    shape: the map's (rows, cols). sections: [{"title", "lede", "steps"}],
+    each step {"title", "text": [sentences], "states": {cell: StateEnum},
+    "marks": {...}} with marks (all optional, cells as (row, col)):
+    "trial" the cell on trial; "ineligible" cells in no cover; "new" cells
+    placed in this step; "branch" cells placed in this branch so far;
+    "options" the squares that can still cover "pixel"; "pair" two cells
+    that block each other. Map of squares on the left, real space on the
+    right (cell (r, c) is the square on pixels r..r+1, c..c+1)."""
+    rows, cols = shape
+    code = {StateEnum.free: 0, StateEnum.chosen: 1, StateEnum.blocked: 2}
+    data = {"shape": [rows, cols], "sections": []}
+    for sec in sections:
+        steps = []
+        for st in sec["steps"]:
+            marks = {k: ([list(c) for c in v] if k not in ("trial", "pixel") else list(v))
+                     for k, v in st.get("marks", {}).items()}
+            steps.append({"title": st["title"], "text": list(st["text"]), "marks": marks,
+                          "states": [[code[st["states"][(r, c)]] for c in range(cols)] for r in range(rows)]})
+        data["sections"].append({"title": sec["title"], "lede": sec.get("lede", ""), "steps": steps})
+    page = (_CASE_SPLIT_TEMPLATE.replace("__TITLE__", html.escape(title))
+            .replace("__LEDE__", lede).replace("__DATA__", json.dumps(data)))
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(page)
+
+
+_CASE_SPLIT_TEMPLATE = r"""<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* One card per step: map of squares and real space side by side; stacks on narrow screens. */
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --fg: #1b2230; --muted: #5d6676; --rule: #d5dae2; --grid: #dde1e7;
+  --chosen: #24525f; --chosen-tint: #cfe0e4; --blocked: #c9ced8; --trial: #c27a12; --new: #2c7da0;
+  --branch: #8a3fc4; --bad: #c0392b; --bad-tint: #f6d4cf;
+  --sans: "IBM Plex Sans", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #151a1f; --panel: #1c232a; --fg: #e3e7e2; --muted: #a3acb3; --rule: #2e3740; --grid: #333c45;
+  --chosen: #5fb3c4; --chosen-tint: #23414a; --blocked: #4a535b; --trial: #e9a53c; --new: #6cc0e0;
+  --branch: #c39af0; --bad: #ef6a5a; --bad-tint: #5a2620; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #151a1f; --panel: #1c232a; --fg: #e3e7e2; --muted: #a3acb3; --rule: #2e3740; --grid: #333c45;
+  --chosen: #5fb3c4; --chosen-tint: #23414a; --blocked: #4a535b; --trial: #e9a53c; --new: #6cc0e0;
+  --branch: #c39af0; --bad: #ef6a5a; --bad-tint: #5a2620; color-scheme: dark }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 var(--sans); }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 40px 16px 80px; display: grid; gap: 22px; }
+h1 { font-size: 1.5rem; margin: 0; }
+h2 { font-size: 1.2rem; margin: 18px 0 0; }
+.lede { color: var(--muted); max-width: 80ch; margin: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: .85rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.card { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 16px 18px; display: grid; gap: 10px; }
+.card h3 { font-size: 1.05rem; margin: 0; }
+.card h3 .n { font-family: var(--mono); color: var(--muted); font-weight: 500; margin-right: 8px; }
+.card p { margin: 0; max-width: 85ch; }
+.views { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.views figure { margin: 0; display: grid; gap: 4px; min-width: 0; }
+.views figcaption { font-size: .8rem; color: var(--muted); }
+.views svg { max-width: 100%; height: auto; }
+@media (max-width: 760px) { .views { grid-template-columns: 1fr; } }
+</style>
+<div class="wrap">
+  <h1>__TITLE__</h1>
+  <p class="lede">__LEDE__</p>
+  <div class="legend" id="legend"></div>
+  <div id="host" style="display:grid;gap:18px"></div>
+</div>
+<script>
+const D = __DATA__;
+const [R, C] = D.shape, K = 34, NS = "http://www.w3.org/2000/svg";
+const el = (tag, a, parent) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (parent) parent.appendChild(e); return e; };
+const has = (list, r, c) => (list || []).some(([a, b]) => a === r && b === c);
+
+function mapView(step) {
+  const m = step.marks, s = el("svg", { viewBox: `-24 -14 ${C * K + 26} ${R * K + 16}`, width: C * K + 26 });
+  for (let c = 0; c < C; c++) { const t = el("text", { x: c * K + K / 2, y: -4, "font-size": 10, "text-anchor": "middle", fill: "var(--muted)", "font-family": "var(--mono)" }, s); t.textContent = c; }
+  for (let r = 0; r < R; r++) { const t = el("text", { x: -6, y: r * K + K / 2 + 4, "font-size": 10, "text-anchor": "end", fill: "var(--muted)", "font-family": "var(--mono)" }, s); t.textContent = r; }
+  for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+    const v = step.states[r][c];
+    let fill = v === 1 ? "var(--chosen)" : v === 2 ? "var(--blocked)" : "var(--panel)";
+    if (v === 1 && has(m.branch, r, c)) fill = "var(--branch)";
+    el("rect", { x: c * K, y: r * K, width: K, height: K, fill, stroke: "var(--grid)", "stroke-width": 1 }, s);
+  }
+  for (const [r, c] of m.options || []) el("rect", { x: c * K + 4, y: r * K + 4, width: K - 8, height: K - 8, rx: 4, fill: "none", stroke: "var(--new)", "stroke-width": 2.4, "stroke-dasharray": "4 3" }, s);
+  for (const [r, c] of m.new || []) el("rect", { x: c * K + 2, y: r * K + 2, width: K - 4, height: K - 4, rx: 3, fill: "none", stroke: "var(--new)", "stroke-width": 3 }, s);
+  for (const [r, c] of m.ineligible || []) el("circle", { cx: c * K + K / 2, cy: r * K + K / 2, r: K / 2 - 4, fill: "none", stroke: "var(--trial)", "stroke-width": 2.4, "stroke-dasharray": "3 3" }, s);
+  if (m.trial) { const [r, c] = m.trial; el("circle", { cx: c * K + K / 2, cy: r * K + K / 2, r: K / 2 - 4, fill: "none", stroke: "var(--trial)", "stroke-width": 3.4 }, s); }
+  if (m.pair) {
+    const [[r1, c1], [r2, c2]] = m.pair;
+    el("line", { x1: c1 * K + K / 2, y1: r1 * K + K / 2, x2: c2 * K + K / 2, y2: r2 * K + K / 2, stroke: "var(--bad)", "stroke-width": 3 }, s);
+    for (const [r, c] of m.pair) el("circle", { cx: c * K + K / 2, cy: r * K + K / 2, r: K / 2 - 5, fill: "none", stroke: "var(--bad)", "stroke-width": 3 }, s);
+  }
+  if (m.pixel) { const [i, j] = m.pixel; el("path", { d: `M${j * K},${i * K - 8} L${j * K + 8},${i * K} L${j * K},${i * K + 8} L${j * K - 8},${i * K} Z`, fill: "var(--bad)", stroke: "var(--panel)", "stroke-width": 1.5 }, s); }
+  return s;
+}
+
+function realView(step) {
+  // pixels (R+1) x (C+1); cell (r, c) chosen = the square on pixels r..r+1, c..c+1
+  const m = step.marks, P = K * 0.82, s = el("svg", { viewBox: `-2 -2 ${(C + 1) * P + 4} ${(R + 1) * P + 4}`, width: (C + 1) * P + 4 });
+  const cover = Array.from({ length: R + 1 }, () => Array(C + 1).fill(0));
+  for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) if (step.states[r][c] === 1)
+    for (const [a, b] of [[0, 0], [0, 1], [1, 0], [1, 1]]) cover[r + a][c + b]++;
+  for (let i = 0; i <= R; i++) for (let j = 0; j <= C; j++)
+    el("rect", { x: j * P, y: i * P, width: P, height: P, fill: cover[i][j] ? "var(--chosen-tint)" : "var(--panel)", stroke: "var(--grid)", "stroke-width": 1 }, s);
+  if (m.pair) {   // the one pixel both squares would cover
+    const [[r1, c1], [r2, c2]] = m.pair, i = Math.max(r1, r2), j = Math.max(c1, c2);
+    el("rect", { x: j * P, y: i * P, width: P, height: P, fill: "var(--bad-tint)" }, s);
+  }
+  for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) if (step.states[r][c] === 1) {
+    const branch = has(m.branch, r, c), isNew = has(m.new, r, c), bad = m.pair && has(m.pair, r, c);
+    el("rect", { x: c * P + 2, y: r * P + 2, width: 2 * P - 4, height: 2 * P - 4, rx: 3,
+      fill: branch ? "var(--branch)" : "var(--chosen)", "fill-opacity": .18,
+      stroke: bad ? "var(--bad)" : isNew ? "var(--new)" : branch ? "var(--branch)" : "var(--chosen)", "stroke-width": bad || isNew ? 2.8 : 1.6 }, s);
+  }
+  for (const [r, c] of m.options || []) el("rect", { x: c * P + 5, y: r * P + 5, width: 2 * P - 10, height: 2 * P - 10, rx: 3, fill: "none", stroke: "var(--new)", "stroke-width": 1.8, "stroke-dasharray": "4 3" }, s);
+  if (m.pixel) { const [i, j] = m.pixel; el("rect", { x: j * P + 3, y: i * P + 3, width: P - 6, height: P - 6, fill: "none", stroke: "var(--bad)", "stroke-width": 3 }, s); }
+  return s;
+}
+
+(function legend() {
+  const L = document.getElementById("legend");
+  const add = (svg, label) => { const s = document.createElement("span"); s.innerHTML = `<svg width="22" height="22" viewBox="0 0 22 22">${svg}</svg>${label}`; L.appendChild(s); };
+  add(`<rect x="2" y="2" width="18" height="18" fill="var(--chosen)"/>`, "chosen");
+  add(`<rect x="2" y="2" width="18" height="18" fill="var(--blocked)"/>`, "blocked");
+  add(`<rect x="2" y="2" width="18" height="18" fill="var(--panel)" stroke="var(--grid)"/>`, "free");
+  add(`<circle cx="11" cy="11" r="8" fill="none" stroke="var(--trial)" stroke-width="3"/>`, "on trial");
+  add(`<circle cx="11" cy="11" r="8" fill="none" stroke="var(--trial)" stroke-width="2.4" stroke-dasharray="3 3"/>`, "in no complete cover");
+  add(`<rect x="2" y="2" width="18" height="18" rx="3" fill="none" stroke="var(--new)" stroke-width="3"/>`, "placed in this step");
+  add(`<rect x="2" y="2" width="18" height="18" fill="var(--branch)"/>`, "placed in this branch");
+  add(`<rect x="3" y="3" width="16" height="16" rx="3" fill="none" stroke="var(--new)" stroke-width="2.2" stroke-dasharray="4 3"/>`, "a square that can still cover the pixel");
+  add(`<path d="M11,2 L20,11 L11,20 L2,11 Z" fill="var(--bad)"/>`, "the pixel (corner of four cells)");
+  add(`<line x1="3" y1="19" x2="19" y2="3" stroke="var(--bad)" stroke-width="3"/>`, "two cells blocking each other");
+})();
+
+const host = document.getElementById("host");
+let n = 0;
+for (const sec of D.sections) {
+  const h = document.createElement("h2"); h.textContent = sec.title; host.appendChild(h);
+  if (sec.lede) { const p = document.createElement("p"); p.className = "lede"; p.textContent = sec.lede; host.appendChild(p); }
+  for (const step of sec.steps) {
+    n++;
+    const card = document.createElement("article"); card.className = "card";
+    const h3 = document.createElement("h3"); h3.innerHTML = `<span class="n">${n}</span>`; h3.appendChild(document.createTextNode(step.title)); card.appendChild(h3);
+    for (const t of step.text) { const p = document.createElement("p"); p.textContent = t; card.appendChild(p); }
+    const views = document.createElement("div"); views.className = "views";
+    for (const [cap, fn] of [["map of squares", mapView], ["real space", realView]]) {
+      const f = document.createElement("figure"); const fc = document.createElement("figcaption"); fc.textContent = cap;
+      f.appendChild(fn(step)); f.appendChild(fc); views.appendChild(f);
+    }
+    card.appendChild(views); host.appendChild(card);
+  }
+}
+</script>
 </html>
 """

@@ -19,7 +19,7 @@ between two children - see upstream-forced-by-current.html (project root)
 for what the old code produced on the same scenario.
 
 Candidates are whole placement tiles (Pyramid.is_candidate, global layout;
-.placement_reach was removed 2026-11-07 - Pyramid.candidate_links() is the
+.placement_reach was removed 2026-11-07 - Pyramid.test.candidate_links() is the
 candidate-started part of .links). In the scenario, tile (1,1) is the
 placement tile, so every one of its cells is a candidate - not just (4,4),
 the start of chain C, but also (4,5) and (3,4) further along that chain.
@@ -32,9 +32,9 @@ shifts them by one into array indices, since the drawing's outside ring at
 origin 1.
 """
 import numpy as np
-from bruteforce import update_forces
-from cores import CoreItem, DeviceMemory, Pyramid, Base, Upstream, Downstream, DUMMY
-from map_of_squares import SquareItem, PlacementStatus
+from algo.conditions import update_forces
+from algo.cores import CoreItem, DeviceMemory, Pyramid, Base, Upstream, Downstream, DUMMY
+from algo.map_of_squares import SquareItem, PlacementStatus
 
 
 def at(r, c):
@@ -60,7 +60,7 @@ def build_map(shape, chains, placement_tiles=PLACEMENT_TILES):
     .forces is rebuilt from .forced_by via update_forces. Sets the global
     placement-tile layout (3x3 tiles, origin GRID_ORIGIN) and marks every
     cell of a placement tile PlacementStatus.candidate, the same way
-    test_context_tiles.mark_placement_cores does on a real board."""
+    originalMaps.mark_placement_cores does on a real board."""
     Pyramid.set_placement_tiles(placement_tiles, 3, GRID_ORIGIN)
     m = np.empty(shape, dtype=object)
     for i in range(shape[0]):
@@ -179,7 +179,7 @@ def test_three_tile_straight_chain_joins_across_child_borders():
     parent = CoreItem(np.array([kids], dtype=object), margin=None, realm=((0, 3), (3, 12)))
     Upstream.update_links(parent)
     assert parent.links == {((1, 2), (1, 11), (1, 12))}
-    assert Pyramid.candidate_links(parent) == set()
+    assert Pyramid.test.candidate_links(parent) == set()
 
 
 def test_child_lists_use_last_cell_inside():
@@ -193,7 +193,7 @@ def test_child_lists_use_last_cell_inside():
     m = build_map((11, 11), CHAINS)
     kids = _children(m)
     assert {t: k.links for t, k in kids.items()} == EXPECTED_CHILD_LINKS
-    assert {t: Pyramid.candidate_links(k) for t, k in kids.items()} == EXPECTED_CHILD_CANDIDATE_LINKS
+    assert {t: Pyramid.test.candidate_links(k) for t, k in kids.items()} == EXPECTED_CHILD_CANDIDATE_LINKS
 
 
 def test_parent_joins_matching_child_pairs_and_drops_the_rest():
@@ -214,7 +214,7 @@ def test_parent_joins_matching_child_pairs_and_drops_the_rest():
     parent = CoreItem(elements, margin=None, realm=((r0, r0 + 9), (c0, c0 + 9)))
     Upstream.update_links(parent)
     assert parent.links == EXPECTED_PARENT_LINKS
-    assert Pyramid.candidate_links(parent) == EXPECTED_PARENT_CANDIDATE_LINKS
+    assert Pyramid.test.candidate_links(parent) == EXPECTED_PARENT_CANDIDATE_LINKS
 
 
 def test_build_upstream_reproduces_the_drawing():

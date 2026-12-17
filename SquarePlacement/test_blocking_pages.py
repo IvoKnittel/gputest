@@ -22,11 +22,12 @@ import os
 
 import numpy as np
 
-from cores import Base
-from map_of_squares import StateEnum
+from algo.cores import Base
+from algo.map_of_squares import StateEnum
 from links_html import render_blocking_html
-from test_nary_isolation import HTML_DIR, _state_only, _frozen_area_map
-from test_nary_superlattice import completable_swept_map, superlattice_tiles, _run, _conflict_when_both_chosen
+from test_nary_isolation import HTML_DIR
+from originalMaps import state_only, frozen_area_map, completable_swept_map
+from test_nary_superlattice import superlattice_tiles, _run, _conflict_when_both_chosen
 
 BLOCKING_DIR = os.path.join(HTML_DIR, "blocking")
 
@@ -36,7 +37,7 @@ def _situations(mem):
     candidates - the pass's report mem.refuted, suspended in the pass and
     entered as (c, c)."""
     blocked = set().union(*(t.blocked for t in mem.pyramid[0].flat))
-    assert {p[0] for p in blocked if p[0] == p[1]} == set(mem.refuted)
+    assert {p[0] for p in blocked if p[0] == p[1]} == mem.refuted
     return sorted(p for p in blocked if p[0] != p[1]), sorted(mem.refuted)
 
 
@@ -48,11 +49,11 @@ def _check(mem, raw):
     pairs, selfs = _situations(mem)
     states = {idx: raw[idx].state for idx in np.ndindex(raw.shape)}
     for c1, c2 in pairs:
-        assert Base.blocking_cells(mem, c1, c2), (c1, c2)
+        assert Base.test.blocking_cells(mem, c1, c2), (c1, c2)
         assert _conflict_when_both_chosen(states, raw.shape, (c1, c2)), (c1, c2)
     for c in selfs:
         assert c in mem.suspended and mem.map[c].state == StateEnum.free
-        chain, cell_pairs = mem.refuted[c]
+        chain, cell_pairs = Base.test.refutation(mem, c)
         assert cell_pairs and all(x in chain and y in chain for x, y in cell_pairs), c
     return pairs, selfs
 
@@ -68,10 +69,11 @@ def test_blocking_swept_map(monkeypatch):
     # (9,15) forces the seats (8,15) and (7,16), which block each other - nothing
     # derived from placing both counts; (11,15) runs into the same pair; the
     # n-ary step stops collapsing for (9,11) at its first contradiction
-    assert mem.refuted[(9, 15)] == (frozenset({(9, 15), (8, 15), (7, 16)}), frozenset({((7, 16), (8, 15))}))
-    assert mem.refuted[(11, 15)][1] == frozenset({((7, 16), (8, 15))})
-    assert mem.refuted[(9, 11)][1] == frozenset({((7, 16), (8, 15)), ((8, 16), (9, 15))})
-    assert len(mem.refuted[(9, 11)][0]) == 8
+    why = {c: Base.test.refutation(mem, c) for c in selfs}
+    assert why[(9, 15)] == (frozenset({(9, 15), (8, 15), (7, 16)}), frozenset({((7, 16), (8, 15))}))
+    assert why[(11, 15)][1] == frozenset({((7, 16), (8, 15))})
+    assert why[(9, 11)][1] == frozenset({((7, 16), (8, 15)), ((8, 16), (9, 15))})
+    assert len(why[(9, 11)][0]) == 8
     os.makedirs(BLOCKING_DIR, exist_ok=True)
     render_blocking_html(mem, os.path.join(BLOCKING_DIR, "swept_seed1.html"),
                          "Swept map seed 1: blocking and self-blocking",
@@ -79,29 +81,29 @@ def test_blocking_swept_map(monkeypatch):
                          f"{len(filled)} open seats filled; superlattice placement tiles (1+2I, 1+2J); one pass "
                          "(no compounds, analysis only). One map per blocking pair of candidates from different "
                          "placement tiles, and per refuted candidate - suspended in the pass, reported for the "
-                         "CPU's unblocking step. (9,11) is refuted only through its n-ary facts. Each chain is "
+                         "CPU's block-explicit step. (9,11) is refuted only through its n-ary facts. Each chain is "
                          "shown up to its first contradiction only.")
 
 
-def test_unblocking_step_swept_map(monkeypatch):
+def test_block_explicit_step_swept_map(monkeypatch):
     """The clean split (2026-11-16): the pass reports, the CPU's placement
-    step blocks (Pyramid.unblock) and fills the seats that makes, then the
+    step blocks (Pyramid.block_explicit) and fills the seats that makes, then the
     next pass. Seed 1: one round blocks all three refuted candidates and
     fills (10,12), (10,14); the next pass refutes nothing."""
-    from cores import Pyramid, DeviceMemory
-    from test_nary_isolation import _state_only as state_only
+    from algo.cores import Pyramid, DeviceMemory
+    from originalMaps import state_only
     raw, _filled = completable_swept_map(7, 3, 1)
     Pyramid.set_placement_tiles(superlattice_tiles(7, 7, (1, 1)), 3, 0)
     mem = DeviceMemory(state_only(raw), 3)
-    assert Pyramid.analyse_and_unblock(mem) == 1
-    (before, refuted, seats), = mem.unblock_rounds
+    assert Pyramid.analyse_and_block_explicit(mem) == 1
+    (before, refuted, seats), = mem.block_explicit_rounds
     assert sorted(refuted) == [(9, 11), (9, 15), (11, 15)] and seats == [(10, 12), (10, 14)]
     assert all(before[c] == StateEnum.free and mem.map[c].state == StateEnum.blocked for c in refuted)
-    assert mem.refuted == {} and mem.suspended == set()
+    assert mem.refuted == set() and mem.suspended == set()
 
 
 def test_blocking_frozen_area(monkeypatch):
-    raw = _state_only(_frozen_area_map())
+    raw = state_only(frozen_area_map())
     mem, _entries, _c = _run(raw, {(1, 0), (1, 2)}, 3, 2, monkeypatch)
     pairs, selfs = _check(mem, raw)
     assert len(pairs) == 10 and selfs == []

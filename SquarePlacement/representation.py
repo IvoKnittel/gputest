@@ -17,7 +17,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 
-from map_of_squares import SquareItem, StateEnum, InvalidTilingError, set_square_chosen, DIRECT_OFFSETS
+from algo.map_of_squares import SquareItem, StateEnum, InvalidTilingError, set_square_chosen, DIRECT_OFFSETS
 
 # create maps from user input
 
@@ -28,76 +28,6 @@ def build_map_of_squares(rows, cols):
         for j in range(cols):
             m[i, j] = SquareItem()
     return m
-
-def margin_ring_positions(rows, cols):
-    """Every (row, col) position build_margin_free_map's outermost margin
-    ring chooses, for a rows x cols board - factored out of
-    build_margin_free_map so a caller that needs this same margin convention
-    applied to an existing map (e.g. closure.add_margin_ring), rather than a
-    fresh one built from scratch, can reuse the exact same ring shape.
-
-    The ring is NOT a full closed rectangular outline - that would be
-    self-contradictory: turning a corner with unit-wide chosen cells always
-    puts two chosen cells (the row-arm's and column-arm's immediate corner
-    neighbours, e.g. (0, 1) and (1, 0)) diagonal to each other, which is
-    itself an invalid diagonal-chosen conflict (see real_space_map), baked
-    into the board before any placement even starts. Both full top/bottom
-    rows are included, but each side column only for its own interior rows
-    (2 .. rows-3) - skipping exactly the one row next to each corner (row 1
-    and row rows-2) that would otherwise conflict with the corner's own
-    row-arm cell. Nothing is lost by the skip: that ring position (e.g.
-    (1, 1)) still ends up blocked anyway, via the corner cell itself (e.g.
-    (0, 0), diagonal to (1, 1) regardless of what column 0 does at row 1).
-    """
-    positions = [(0, j) for j in range(cols)] + [(rows - 1, j) for j in range(cols)]
-    positions += [(i, 0) for i in range(2, rows - 2)] + [(i, cols - 1) for i in range(2, rows - 2)]
-    return positions
-
-
-def build_margin_free_map(n):
-    """(n+4) x (n+4) map, built by choosing its outermost 1-cell ring
-    (margin_ring_positions) rather than blocking anything directly:
-    map_of_squares_from_array's own diagonal-blocking side effect then
-    blocks the ring just inside that chosen one, leaving an n x n free core
-    untouched at (2, 2) .. (n+1, n+1).
-
-    The region anyone actually wants to look at - that blocked ring plus the
-    free core, matching what this function used to build directly as a plain
-    (n+2) x (n+2) field - is (1, 1) .. (n+2, n+2); the outermost chosen ring
-    itself is a construction detail, not part of the board. See
-    display_closure_step's roi_margin argument for cropping it back off
-    before display. See margin_ring_positions' own docstring for why the
-    ring is shaped the way it is (the corner-adjacent skip).
-    """
-    size = n + 4
-    grid = np.zeros((size, size), dtype=int)
-    for i, j in margin_ring_positions(size, size):
-        grid[i, j] = 1
-    return map_of_squares_from_array(grid)
-
-
-def build_zipper_margin_map(n, phase=0):
-    """(n+4) x (n+4) map with a "soft" or "zipper" margin (2026-11-15, Ivo:
-    "A margin as a solid wall of chosen cells has an annoying property: Just
-    a few more placements can 'freeze' large areas ... In the line defining
-    the margin, leave out every second placement"): of the outermost ring,
-    only every second cell is chosen - the cells (i, j) with i + j even, so
-    no two of them are diagonal neighbours, corners included, and no
-    corner-adjacent skip is needed (compare build_margin_free_map). Their
-    diagonal blocking blocks every second cell of the ring just inside (the
-    zipper); the other cells of both rings stay free, and so does the n x n
-    core at (2, 2) .. (n+1, n+1).
-
-    phase=1: the other half of the ring, i + j odd - the corners stay free,
-    and so do the ring-1 corners next to the core's corners (quarter-cells:
-    1x1 of their square inside the actual map)."""
-    size = n + 4
-    grid = np.zeros((size, size), dtype=int)
-    for i in range(size):
-        for j in range(size):
-            if (i in (0, size - 1) or j in (0, size - 1)) and (i + j) % 2 == phase:
-                grid[i, j] = 1
-    return map_of_squares_from_array(grid)
 
 
 # The four diagonal offsets a chosen item blocks (see closure.place_square).

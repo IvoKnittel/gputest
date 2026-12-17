@@ -1,6 +1,6 @@
 """A small engine for the foundation document's examples - only the vacuum
 conditions (conditions.initial_map) and their reduction
-(bruteforce.compute_conditions), nothing of the pyramid or the n-ary step.
+(conditions.compute_conditions), nothing of the pyramid or the n-ary step.
 
 choose(m, p): p chosen, its four diagonal neighbours blocked.
 settle(m): place every forced cell until nothing more is forced.
@@ -14,9 +14,9 @@ import sys
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
-from conditions import initial_map, vacuum_condition_offsets   # noqa: E402
-from bruteforce import compute_conditions                        # noqa: E402
-from map_of_squares import StateEnum                             # noqa: E402
+from algo.conditions import initial_map, vacuum_condition_offsets   # noqa: E402
+from algo.conditions import compute_conditions                        # noqa: E402
+from algo.map_of_squares import StateEnum                             # noqa: E402
 
 DIAG = ((-1, -1), (-1, 1), (1, -1), (1, 1))
 FREE, CHOSEN, BLOCKED = StateEnum.free, StateEnum.chosen, StateEnum.blocked

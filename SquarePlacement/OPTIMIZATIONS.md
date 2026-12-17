@@ -13,7 +13,7 @@ don't need re-discovering later.
    (found 2026-10-29). `candidates` is built purely from `.placement_status`
    (a fixed, geometric fact - "is this cell inside a placement core"), not
    also filtered by `.state == StateEnum.free`. Once a cell becomes
-   non-free (e.g. via `bruteforce.unblock_path`), it can still appear as
+   non-free (e.g. via `bruteforce.block_explicit_path`), it can still appear as
    `id2` in other candidates' own `.blocked` pairs (confirmed harmless: the
    underlying exclusion fact stays true, just moot once the cell is already
    excluded for a different, settled reason - not a correctness bug, just

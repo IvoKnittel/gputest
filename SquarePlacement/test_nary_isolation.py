@@ -21,25 +21,14 @@ import os
 
 import numpy as np
 
-from closure import do_closure
-from cores import DeviceMemory, Pyramid, Base, DUMMY
+from algo.cores import DeviceMemory, Pyramid, Base, DUMMY
 from links_html import (render_links_html, render_candidate_maps_html,
                         record_candidate_steps, render_candidate_steps_html, candidate_schema)
-from map_of_squares import SquareItem, StateEnum
-from representation import build_margin_free_map, build_zipper_margin_map
-from test_context_tiles import build_swept_map, placement_core_indices
+from algo.map_of_squares import SquareItem, StateEnum
+from originalMaps import (SWEPT_SEEDS, ZIPPER_INTERIOR, ZIPPER_ORIGIN, frozen_area_map, simulate_forced,
+                          state_only, zipper_area_map, build_swept_map)
 
 HTML_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "html_out")
-SWEPT_SEEDS = (0, 1, 2)
-
-
-def _state_only(m):
-    """A fresh map with nothing set but .state, copied from m."""
-    fresh = np.empty(m.shape, dtype=object)
-    for idx in np.ndindex(m.shape):
-        fresh[idx] = SquareItem()
-        fresh[idx].state = m[idx].state
-    return fresh
 
 
 def _onepass_recording_entries(mem, monkeypatch, observe=None):
@@ -102,7 +91,7 @@ def test_nary_isolation_on_swept_maps(monkeypatch):
     n, M = 7, 3
     for seed in SWEPT_SEEDS:
         m, N = build_swept_map(n, M, seed=seed)       # also sets the placement layout
-        mem = DeviceMemory(_state_only(m), M)
+        mem = DeviceMemory(state_only(m), M)
         entries = _onepass_recording_entries(mem, monkeypatch)
         _check_entries(mem, entries)
         assert _nary_in_isolation(mem, entries) == []   # the round trips reached a fixed point
@@ -117,24 +106,6 @@ def test_nary_isolation_on_swept_maps(monkeypatch):
                           "pass. One map per free candidate of placement tile (5,5): the cells "
                           "it forces through single links, its chain, the triples starting at "
                           "it, and the conditions mentioning the candidate.")
-
-
-def _frozen_area_map():
-    """test_sudden_appearance.test_frozen_area's map after round 2: a 13x13
-    board whose outermost ring is chosen (representation.build_margin_free_map),
-    so the ring just inside it is blocked BY those chosen cells, around a
-    free 9x9 core at (2,2)..(10,10); (5,5) and (6,5) placed by the old
-    closure pipeline - the moment (9,8) is forced by the PAIR {(7,8), (7,9)}.
-
-    Until 2026-11-14 the board was 11x11 with its border ring set blocked
-    directly - no chosen cell behind it (Ivo: "there are blocked cells whose
-    origin is unexplained. Change this"). Same states, one ring further
-    out: every cell coordinate is the old one + 1, the tiles start at
-    origin 2 instead of 1, tile indices are unchanged."""
-    m = build_margin_free_map(9)
-    do_closure(m, (5, 5), "round 1: (5,5) placed", display=None)
-    do_closure(m, (6, 5), "round 2: (6,5) placed", display=None)
-    return m
 
 
 def test_nary_isolation_on_frozen_area(monkeypatch):
@@ -155,7 +126,7 @@ def test_nary_isolation_on_frozen_area(monkeypatch):
     blocked, so (9,8)
     forces the seat (10,6) (Base.blocked_corner_conditions).""" 
     Pyramid.set_placement_tiles({(1, 2)}, 3, 2)
-    mem = DeviceMemory(_state_only(_frozen_area_map()), 3, origin=2)
+    mem = DeviceMemory(state_only(frozen_area_map()), 3, origin=2)
     observe, steps = record_candidate_steps(mem, (5, 9))
     entries = _onepass_recording_entries(mem, monkeypatch, observe)
 
@@ -220,7 +191,6 @@ def test_nary_isolation_on_frozen_area(monkeypatch):
                                 "are highlighted.")
 
 
-
 # --- suspended candidates (2026-11-12) -------------------------------------------------
 
 def _singles(m):
@@ -228,47 +198,51 @@ def _singles(m):
 
 
 def test_contradictory_candidates_are_suspended():
-    """Base.suspend_contradictory (Ivo, 2026-11-12: "If a cell A forces two
-    cells that block each other, deprive A of its candidate status. This is
-    a harmless postponement."): on the swept maps it suspends exactly the
-    candidates whose own chain forces two cells that block each other -
-    (3,5) with seed 0 (its chain reaches its own diagonal neighbours), (5,3)
-    with seed 1, (16,15) and (16,17) with seed 2 (forced seats diagonal to
-    each other). A suspended cell is no candidate for the pass, no base tile
-    has a triple starting at it (not even as an outside cell linking in), and
-    the n-ary step creates no link from it: seed 2's cascade from 32 / 202 links shrinks
-    to a handful."""
+    """Refuted candidates are suspended (Ivo, 2026-11-12: "If a cell A
+    forces two cells that block each other, deprive A of its candidate
+    status."): found by the pyramid during the pass ((c, c) in .blocked,
+    2026-11-21; before, by a global walk before the pass) or through n-ary
+    facts, then the pass is rerun with them suspended. On the raw swept
+    maps: (3,5) with seed 0 (its chain reaches its own diagonal neighbours),
+    (5,3) with seed 1, (16,15) and (16,17) with seed 2 (forced seats
+    diagonal to each other) - among the refuted. A suspended cell is no
+    candidate for the pass, no base tile has a triple starting at it (not
+    even as an outside cell linking in), and the n-ary step creates no link
+    from it."""
     expected = {0: {(3, 5)}, 1: {(5, 3)}, 2: {(16, 15), (16, 17)}}
     for seed, suspended in expected.items():
         m, N = build_swept_map(7, 3, seed=seed)
-        mem = DeviceMemory(_state_only(m), 3)
+        mem = DeviceMemory(state_only(m), 3)
         Base.init_map(mem)
         before = _singles(mem.map)
-        assert Base.suspend_contradictory(mem) == suspended, seed
-        assert mem.suspended == suspended
+        Pyramid.onepass(mem)
+        assert suspended <= mem.refuted == mem.suspended, seed
+        suspended = mem.suspended
         for a in suspended:
             assert Pyramid.in_placement_tile(a) and not Pyramid.is_candidate(a)
-        Pyramid.upward(mem)
-        Pyramid.downward(mem)
         new = _singles(mem.map) - before
         assert not {a for a, _y in new} & suspended, seed
         # a suspended cell leaves no trace: no base tile has a triple starting at it
         for tile in mem.pyramid[0].flat:
             assert not {t for t in tile.links if t[0] in suspended}, (seed, tile.realm)
-    assert len(new) < 10    # seed 2, the last one
 
 
 def test_suspension_lifts_once_a_conflicting_cell_is_chosen():
-    """The suspension is not sticky (Ivo: "Once one of the blocked cells is
-    chosen, A becomes eligible again"): it is derived from .state on every
-    pass. Seed 2: (16,17) is suspended; once (15,17) - one of the seats its
-    chain forces, diagonal to another one - is chosen, (16,17) is still free
-    but no longer contradictory, and is a candidate again."""
+    """The suspension is not sticky: it is derived from .state on every
+    pass. Seed 2: (16,17) is refuted; once (15,17) - one of the seats its
+    chain forces, diagonal to another one - is chosen, (16,17) is no longer
+    found refuted and is a candidate again.
+
+    This records a weakness, not a rule (foundations, sections 4 and 9): a
+    refutation is permanent - (16,17) still forces the other seat, which
+    (15,17) now blocks, leaving a hole. But that seat's conditions are
+    cleared once it is blocked (compute_conditions), so the chain no longer
+    shows the contradiction: the evidence is dropped."""
     m, N = build_swept_map(7, 3, seed=2)
-    fresh = _state_only(m)
+    fresh = state_only(m)
     mem = DeviceMemory(fresh, 3)
-    Base.init_map(mem)
-    assert (16, 17) in Base.suspend_contradictory(mem)
+    Pyramid.onepass(mem)
+    assert (16, 17) in mem.refuted
 
     fresh[15, 17].state = StateEnum.chosen
     for dr, dc in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
@@ -276,9 +250,9 @@ def test_suspension_lifts_once_a_conflicting_cell_is_chosen():
         if fresh[y].state == StateEnum.free:
             fresh[y].state = StateEnum.blocked
     mem = DeviceMemory(fresh, 3)
-    Base.init_map(mem)
+    Pyramid.onepass(mem)
     assert fresh[16, 17].state == StateEnum.free
-    assert (16, 17) not in Base.suspend_contradictory(mem)
+    assert (16, 17) not in mem.refuted
     assert Pyramid.is_candidate((16, 17))
 
 
@@ -289,7 +263,7 @@ def test_nary_isolation_on_frozen_area_placement_tile_10(monkeypatch):
     placement tile (1,0)"). One pass (Base.init_map, suspension, up, down),
     then the map page and one map per candidate of (1,0)."""
     Pyramid.set_placement_tiles({(1, 0)}, 3, 2)
-    mem = DeviceMemory(_state_only(_frozen_area_map()), 3, origin=2)
+    mem = DeviceMemory(state_only(frozen_area_map()), 3, origin=2)
     observe, steps = record_candidate_steps(mem, (5, 2))
     entries = _onepass_recording_entries(mem, monkeypatch, observe)
     _check_entries(mem, entries)
@@ -318,66 +292,6 @@ def test_nary_isolation_on_frozen_area_placement_tile_10(monkeypatch):
 
 # --- soundness oracle (2026-11-13) ----------------------------------------------------
 
-_DIAGONALS = ((-1, -1), (-1, 1), (1, -1), (1, 1))
-
-
-def _real_block(shape, interior, p, q):
-    """True if the 2x2 block with upper-left (p, q) lies on the board and
-    needs covering: always without a margin (interior None), else only if
-    its pixel (p+1, q+1) is in the real map (cores.Base.restrict_to_real_map)."""
-    rows, cols = shape
-    if not (0 <= p < rows - 1 and 0 <= q < cols - 1):
-        return False
-    if interior is None:
-        return True
-    (r0, r1), (c0, c1) = interior
-    return r0 - 1 <= p <= r1 - 1 and c0 - 1 <= q <= c1 - 1
-
-
-def _is_seat(st, shape, x, interior=None):
-    """x is free (and eligible), and the three other corners of one of its
-    real 2x2 blocks are blocked: x must be chosen."""
-    if st[x] != StateEnum.free or (interior is not None and not Base.covers_real_map(interior, x)):
-        return False
-    for a, b in _DIAGONALS:
-        corners = ((x[0] + a, x[1]), (x[0], x[1] + b), (x[0] + a, x[1] + b))
-        if _real_block(shape, interior, min(x[0], x[0] + a), min(x[1], x[1] + b)) and \
-                all(st[k] == StateEnum.blocked for k in corners):
-            return True
-    return False
-
-
-def _simulate_forced(states, shape, c, return_states=False, interior=None):
-    """What choosing c really forces on the board: mark c chosen (its diagonal
-    neighbours blocked), then choose every seat - a free cell with the three
-    other corners of one of its 2x2 blocks blocked - until none is left.
-    return_states: also return the final states (forced, states).
-    interior: the actual map's cells (2026-11-15) - then only eligible
-    cells are seats, and only for blocks of the real map (_is_seat)."""
-    st = dict(states)
-    rows, cols = shape
-
-    def choose(x):
-        st[x] = StateEnum.chosen
-        for a, b in _DIAGONALS:
-            y = (x[0] + a, x[1] + b)
-            if 0 <= y[0] < rows and 0 <= y[1] < cols and st[y] == StateEnum.free:
-                st[y] = StateEnum.blocked
-
-    def on_board_blocked(r, k):
-        return 0 <= r < rows and 0 <= k < cols and st[(r, k)] == StateEnum.blocked
-
-    choose(c)
-    forced = set()
-    while True:
-        seats = [x for x in st if _is_seat(st, shape, x, interior)]
-        if not seats:
-            return (forced, st) if return_states else forced
-        for x in seats:
-            if st[x] == StateEnum.free:
-                forced.add(x)
-                choose(x)
-
 
 def test_frozen_area_claims_match_simulation():
     """Soundness and completeness on the frozen area (2026-11-13, after full
@@ -388,9 +302,9 @@ def test_frozen_area_claims_match_simulation():
     filling seats to a fixed point forces on the real board."""
     for tile in ((1, 2), (1, 0)):
         Pyramid.set_placement_tiles({tile}, 3, 2)
-        raw = _frozen_area_map()
+        raw = frozen_area_map()
         states = {idx: raw[idx].state for idx in np.ndindex(raw.shape)}
-        mem = DeviceMemory(_state_only(raw), 3, origin=2)
+        mem = DeviceMemory(state_only(raw), 3, origin=2)
         Pyramid.onepass(mem)
         r0, c0 = 2 + 3 * tile[0], 2 + 3 * tile[1]
         cands = [(r, k) for r in range(r0, r0 + 3) for k in range(c0, c0 + 3)
@@ -398,45 +312,10 @@ def test_frozen_area_claims_match_simulation():
         assert cands, tile
         for c in cands:
             claimed = {tuple(int(v) for v in k.split(",")) for k in candidate_schema(mem, c)["forced"]}
-            assert claimed == _simulate_forced(states, raw.shape, c), (tile, c)
+            assert claimed == simulate_forced(states, raw.shape, c), (tile, c)
 
 
 # --- the frozen area with a soft ("zipper") margin (2026-11-15) ------------------------
-
-# the actual map's cells on the 13x13 zipper board: the 9x9 core (ends exclusive)
-ZIPPER_INTERIOR = ((2, 11), (2, 11))
-# the tile lattice over the whole board (Ivo: "extend the lattice of tiles to
-# contain the margin cells too. however keep the placement tiles at their old
-# position"): origin -1, the edge tiles cut to the board (DeviceMemory clip);
-# a tile that was (ci, cj) at origin 2 is (ci+1, cj+1) now, same cells
-ZIPPER_ORIGIN = -1
-
-
-def _zipper_area_map(extra=()):
-    """The frozen-area scenario with a soft margin (Ivo, 2026-11-15: "A margin
-    as a solid wall of chosen cells has an annoying property: Just a few more
-    placements can 'freeze' large areas, that is, cells can no longer be
-    chosen independently. ... In the line defining the margin, leave out
-    every second placement"): representation.build_zipper_margin_map(9) -
-    13x13, every second cell of the outer ring chosen, every second cell of
-    the ring inside it blocked by them - then (5,5) and (6,5) placed by the
-    old closure pipeline, as in _frozen_area_map. No seat to fill.
-
-    The actual map is the 9x9 core (ZIPPER_INTERIOR); the free cells of the
-    ring around it that share an edge with the core are half-cells - their
-    square has a 1x2 / 2x1 inside the actual map - and may be chosen too.
-    extra: further cells to choose, each followed by filling the seats it
-    makes (on the actual map)."""
-    m = build_zipper_margin_map(9)
-    do_closure(m, (5, 5), "round 1: (5,5) placed", display=None)
-    do_closure(m, (6, 5), "round 2: (6,5) placed", display=None)
-    m = _state_only(m)
-    for x in extra:
-        states = {idx: m[idx].state for idx in np.ndindex(m.shape)}
-        _forced, final = _simulate_forced(states, m.shape, x, return_states=True, interior=ZIPPER_INTERIOR)
-        for idx, st in final.items():
-            m[idx].state = st
-    return m
 
 
 def _zipper_pass(raw, tile, monkeypatch):
@@ -445,7 +324,7 @@ def _zipper_pass(raw, tile, monkeypatch):
     round trips, every candidate of the tile against the simulation.
     Returns (mem, entries, {candidate: forced cells})."""
     Pyramid.set_placement_tiles({tile}, 3, ZIPPER_ORIGIN)
-    mem = DeviceMemory(_state_only(raw), 3, origin=ZIPPER_ORIGIN, clip=True, interior=ZIPPER_INTERIOR)
+    mem = DeviceMemory(state_only(raw), 3, origin=ZIPPER_ORIGIN, clip=True, interior=ZIPPER_INTERIOR)
     entries = _onepass_recording_entries(mem, monkeypatch)
     _check_entries(mem, entries)
     assert _nary_in_isolation(mem, entries) == []   # the round trips reached a fixed point
@@ -457,7 +336,7 @@ def _zipper_pass(raw, tile, monkeypatch):
     assert cands
     forced = {}
     for c in cands:
-        forced[c] = _simulate_forced(states, raw.shape, c, interior=ZIPPER_INTERIOR)
+        forced[c] = simulate_forced(states, raw.shape, c, interior=ZIPPER_INTERIOR)
         claimed = {tuple(int(v) for v in k.split(",")) for k in candidate_schema(mem, c)["forced"]}
         assert claimed == forced[c], c
     return mem, entries, forced
@@ -474,7 +353,7 @@ def test_nary_isolation_on_zipper_area(monkeypatch):
     zipper-margin board: one pass each, the map page and the candidate
     pages (the "for correctness" display); every candidate's claims equal
     the simulation."""
-    raw = _zipper_area_map()
+    raw = zipper_area_map()
     for tile, pages in (((2, 1), "p10"), ((2, 3), "p12")):
         mem, entries, _forced = _zipper_pass(raw, tile, monkeypatch)
         r0, c0 = ZIPPER_ORIGIN + 3 * tile[0], ZIPPER_ORIGIN + 3 * tile[1]
@@ -505,7 +384,7 @@ def test_half_cells_can_be_forced(monkeypatch):
     (2,5) instead, (5,2) would force the half-cell (2,1) too - but it also
     leaves the real block at (3,1) uncoverable, and the pass rightly
     suspends it after the n-ary step.)"""
-    raw = _zipper_area_map(extra=[(8, 4)])
+    raw = zipper_area_map(extra=[(8, 4)])
     for tile, pages, cand, halves in (((2, 1), "p10", (5, 3), {(4, 1), (6, 1)}),
                                       ((2, 3), "p12", (7, 8), {(4, 11), (6, 11), (8, 11), (10, 11)})):
         mem, entries, forced = _zipper_pass(raw, tile, monkeypatch)

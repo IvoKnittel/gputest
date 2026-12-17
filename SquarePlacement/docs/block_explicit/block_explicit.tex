@@ -1,0 +1,776 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a4paper,left=34mm,right=34mm,top=34mm,bottom=38mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,patterns}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf,skip=6pt]{caption}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\setlength{\textfloatsep}{14pt}
+\setlength{\intextsep}{14pt}
+
+\definecolor{ink}{HTML}{1D2733}
+\definecolor{inksoft}{HTML}{55606C}
+\definecolor{gridc}{HTML}{BCC2BA}
+\definecolor{chosen}{HTML}{24525F}
+\definecolor{blockedc}{HTML}{C9CEC7}
+\definecolor{hatch}{HTML}{8F978E}
+\definecolor{candc}{HTML}{C27A12}
+\definecolor{candtint}{HTML}{F6DFB6}
+\definecolor{cand2c}{HTML}{6D55B3}
+\definecolor{cand2tint}{HTML}{DDD5F3}
+\definecolor{focus}{HTML}{2C7DA0}
+\definecolor{focustint}{HTML}{CFE6EF}
+\definecolor{bad}{HTML}{C0392B}
+\definecolor{okc}{HTML}{3F7D4A}
+
+\newcommand{\incode}{\textsf{\scriptsize\color{okc}[in code]}}
+\newcommand{\proposed}{\textsf{\scriptsize\color{candc}[proposed]}}
+\newcommand{\view}[1]{\par\medskip\textsf{\small\bfseries\color{inksoft}#1}\par}
+\newcommand{\inreal}{\view{In real space}}
+\newcommand{\onmap}{\view{On the map of squares}}
+\newcommand{\interms}{\view{In .conditions}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\T}[1]{\ensuremath{\{#1\}}}
+\newenvironment{algebra}{\begin{center}\begin{minipage}{0.92\linewidth}\raggedright\small\setlength{\parskip}{0.2em}}{\end{minipage}\end{center}}
+\newcommand{\cmt}[1]{{\color{inksoft}\textit{#1}}}
+\newcommand{\figlabel}[1]{{\footnotesize\textsf{\color{inksoft}#1}}}
+
+\title{\textsf{Block-explicit}\\[0.3em]\large the rule as implemented, against suspending and against block-explicit inside the pass\\[0.2em]\normalsize in real space, on the map of squares, and in .conditions; draft 2}
+\date{18 November 2026}
+\author{}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+A candidate $Z$ is \emph{refuted} when choosing it would force two cells that block each other. This note describes what the algorithm now does with such a candidate, why that is sound, and how it compares with the two earlier approaches: suspending $Z$ for a pass (until 15 November), and block-explicit inside the pass (15 to 16 November). Every step is read three ways, as in \emph{Conditions and the Map} (\code{docs/foundation}, cited as F\,1 to F\,9): \emph{in real space} (pixels and the squares placed on them), \emph{on the map of squares} (one cell per square position, free, chosen or blocked), and \emph{in .conditions} (each free cell's terms). Figures show the map of squares on the left and real space on the right.
+
+%------------------------------------------------------------------
+\section{The situation}
+
+\begin{figure}[H]\centering
+\begin{tabular}{@{}c@{\hspace{0.7cm}}c@{}}
+\begin{tikzpicture}[x=0.34cm,y=0.34cm,baseline=(current bounding box.north)]
+\node[font=\tiny,text=inksoft] at (0.5,0.45) {8};
+\node[font=\tiny,text=inksoft] at (1.5,0.45) {9};
+\node[font=\tiny,text=inksoft] at (2.5,0.45) {10};
+\node[font=\tiny,text=inksoft] at (3.5,0.45) {11};
+\node[font=\tiny,text=inksoft] at (4.5,0.45) {12};
+\node[font=\tiny,text=inksoft] at (5.5,0.45) {13};
+\node[font=\tiny,text=inksoft] at (6.5,0.45) {14};
+\node[font=\tiny,text=inksoft] at (7.5,0.45) {15};
+\node[font=\tiny,text=inksoft] at (8.5,0.45) {16};
+\node[font=\tiny,text=inksoft] at (9.5,0.45) {17};
+\node[font=\tiny,text=inksoft] at (10.5,0.45) {18};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-0.5) {5};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-1.5) {6};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-2.5) {7};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-3.5) {8};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-4.5) {9};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-5.5) {10};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-6.5) {11};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-7.5) {12};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-8.5) {13};
+\fill[blockedc] (7,0) rectangle (8,-1);
+\fill[pattern=north east lines,pattern color=hatch] (7,0) rectangle (8,-1);
+\fill[blockedc] (8,0) rectangle (9,-1);
+\fill[pattern=north east lines,pattern color=hatch] (8,0) rectangle (9,-1);
+\fill[blockedc] (9,0) rectangle (10,-1);
+\fill[pattern=north east lines,pattern color=hatch] (9,0) rectangle (10,-1);
+\fill[blockedc] (10,0) rectangle (11,-1);
+\fill[pattern=north east lines,pattern color=hatch] (10,0) rectangle (11,-1);
+\fill[chosen] (8,-1) rectangle (9,-2);
+\fill[blockedc] (9,-1) rectangle (10,-2);
+\fill[pattern=north east lines,pattern color=hatch] (9,-1) rectangle (10,-2);
+\fill[chosen] (10,-1) rectangle (11,-2);
+\fill[blockedc] (4,-2) rectangle (5,-3);
+\fill[pattern=north east lines,pattern color=hatch] (4,-2) rectangle (5,-3);
+\fill[blockedc] (6,-2) rectangle (7,-3);
+\fill[pattern=north east lines,pattern color=hatch] (6,-2) rectangle (7,-3);
+\fill[blockedc] (7,-2) rectangle (8,-3);
+\fill[pattern=north east lines,pattern color=hatch] (7,-2) rectangle (8,-3);
+\fill[candtint] (8,-2) rectangle (9,-3);
+\fill[blockedc] (9,-2) rectangle (10,-3);
+\fill[pattern=north east lines,pattern color=hatch] (9,-2) rectangle (10,-3);
+\fill[chosen] (10,-2) rectangle (11,-3);
+\fill[chosen] (5,-3) rectangle (6,-4);
+\fill[candtint] (7,-3) rectangle (8,-4);
+\fill[blockedc] (9,-3) rectangle (10,-4);
+\fill[pattern=north east lines,pattern color=hatch] (9,-3) rectangle (10,-4);
+\fill[blockedc] (4,-4) rectangle (5,-5);
+\fill[pattern=north east lines,pattern color=hatch] (4,-4) rectangle (5,-5);
+\fill[blockedc] (6,-4) rectangle (7,-5);
+\fill[pattern=north east lines,pattern color=hatch] (6,-4) rectangle (7,-5);
+\fill[blockedc] (1,-5) rectangle (2,-6);
+\fill[pattern=north east lines,pattern color=hatch] (1,-5) rectangle (2,-6);
+\fill[blockedc] (3,-5) rectangle (4,-6);
+\fill[pattern=north east lines,pattern color=hatch] (3,-5) rectangle (4,-6);
+\fill[blockedc] (7,-5) rectangle (8,-6);
+\fill[pattern=north east lines,pattern color=hatch] (7,-5) rectangle (8,-6);
+\fill[blockedc] (9,-5) rectangle (10,-6);
+\fill[pattern=north east lines,pattern color=hatch] (9,-5) rectangle (10,-6);
+\fill[chosen] (2,-6) rectangle (3,-7);
+\fill[blockedc] (3,-6) rectangle (4,-7);
+\fill[pattern=north east lines,pattern color=hatch] (3,-6) rectangle (4,-7);
+\fill[blockedc] (5,-6) rectangle (6,-7);
+\fill[pattern=north east lines,pattern color=hatch] (5,-6) rectangle (6,-7);
+\fill[chosen] (8,-6) rectangle (9,-7);
+\fill[blockedc] (1,-7) rectangle (2,-8);
+\fill[pattern=north east lines,pattern color=hatch] (1,-7) rectangle (2,-8);
+\fill[blockedc] (3,-7) rectangle (4,-8);
+\fill[pattern=north east lines,pattern color=hatch] (3,-7) rectangle (4,-8);
+\fill[chosen] (4,-7) rectangle (5,-8);
+\fill[blockedc] (7,-7) rectangle (8,-8);
+\fill[pattern=north east lines,pattern color=hatch] (7,-7) rectangle (8,-8);
+\fill[blockedc] (9,-7) rectangle (10,-8);
+\fill[pattern=north east lines,pattern color=hatch] (9,-7) rectangle (10,-8);
+\fill[blockedc] (1,-8) rectangle (2,-9);
+\fill[pattern=north east lines,pattern color=hatch] (1,-8) rectangle (2,-9);
+\fill[blockedc] (3,-8) rectangle (4,-9);
+\fill[pattern=north east lines,pattern color=hatch] (3,-8) rectangle (4,-9);
+\fill[blockedc] (5,-8) rectangle (6,-9);
+\fill[pattern=north east lines,pattern color=hatch] (5,-8) rectangle (6,-9);
+\fill[candtint] (8,-8) rectangle (9,-9);
+\fill[blockedc] (9,-8) rectangle (10,-9);
+\fill[pattern=north east lines,pattern color=hatch] (9,-8) rectangle (10,-9);
+\draw[gridc,line width=0.3pt,step=1] (0,-9) grid (11,0);
+\draw[candc,line width=1.4pt] (7.07,-4.07) rectangle (7.93,-4.93);
+\draw[candc,line width=1.4pt] (7.07,-6.07) rectangle (7.93,-6.93);
+\draw[bad,line width=1pt] (8.5,-2.5) -- (7.5,-3.5) (8.5,-2.5) circle (0.4) (7.5,-3.5) circle (0.4);
+\node[font=\scriptsize\bfseries,text=ink] at (7.5,-4.5) {$Z$};
+\end{tikzpicture}
+&
+\begin{tikzpicture}[x=0.31cm,y=0.31cm,baseline=(current bounding box.north)]
+\node[font=\tiny,text=inksoft] at (0.5,0.45) {8};
+\node[font=\tiny,text=inksoft] at (1.5,0.45) {9};
+\node[font=\tiny,text=inksoft] at (2.5,0.45) {10};
+\node[font=\tiny,text=inksoft] at (3.5,0.45) {11};
+\node[font=\tiny,text=inksoft] at (4.5,0.45) {12};
+\node[font=\tiny,text=inksoft] at (5.5,0.45) {13};
+\node[font=\tiny,text=inksoft] at (6.5,0.45) {14};
+\node[font=\tiny,text=inksoft] at (7.5,0.45) {15};
+\node[font=\tiny,text=inksoft] at (8.5,0.45) {16};
+\node[font=\tiny,text=inksoft] at (9.5,0.45) {17};
+\node[font=\tiny,text=inksoft] at (10.5,0.45) {18};
+\node[font=\tiny,text=inksoft] at (11.5,0.45) {19};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-0.5) {5};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-1.5) {6};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-2.5) {7};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-3.5) {8};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-4.5) {9};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-5.5) {10};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-6.5) {11};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-7.5) {12};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-8.5) {13};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-9.5) {14};
+\begin{scope}
+\clip (0,-10) rectangle (12,0);
+\fill[chosen,fill opacity=0.32] (9,1) rectangle (11,-1);
+\fill[chosen,fill opacity=0.32] (10,1) rectangle (12,-1);
+\fill[chosen,fill opacity=0.32] (8,-1) rectangle (10,-3);
+\fill[chosen,fill opacity=0.32] (10,-1) rectangle (12,-3);
+\fill[chosen,fill opacity=0.32] (10,-2) rectangle (12,-4);
+\fill[chosen,fill opacity=0.32] (5,-3) rectangle (7,-5);
+\fill[chosen,fill opacity=0.32] (2,-6) rectangle (4,-8);
+\fill[chosen,fill opacity=0.32] (8,-6) rectangle (10,-8);
+\fill[chosen,fill opacity=0.32] (4,-7) rectangle (6,-9);
+\draw[gridc,line width=0.3pt,step=1] (0,-10) grid (12,0);
+\draw[hatch,line width=0.6pt] (1.87,0.13) -- (2.13,-0.13) (1.87,-0.13) -- (2.13,0.13);
+\draw[hatch,line width=0.6pt] (3.87,0.13) -- (4.13,-0.13) (3.87,-0.13) -- (4.13,0.13);
+\draw[chosen,line width=0.9pt] (9.07,0.93) rectangle (10.93,-0.93);
+\draw[chosen,line width=0.9pt] (10.07,0.93) rectangle (11.93,-0.93);
+\draw[hatch,line width=0.6pt] (7.87,-0.87) -- (8.13,-1.13) (7.87,-1.13) -- (8.13,-0.87);
+\draw[hatch,line width=0.6pt] (8.87,-0.87) -- (9.13,-1.13) (8.87,-1.13) -- (9.13,-0.87);
+\draw[hatch,line width=0.6pt] (9.87,-0.87) -- (10.13,-1.13) (9.87,-1.13) -- (10.13,-0.87);
+\draw[hatch,line width=0.6pt] (10.87,-0.87) -- (11.13,-1.13) (10.87,-1.13) -- (11.13,-0.87);
+\draw[chosen,line width=0.9pt] (8.07,-1.07) rectangle (9.93,-2.93);
+\draw[hatch,line width=0.6pt] (9.87,-1.87) -- (10.13,-2.13) (9.87,-2.13) -- (10.13,-1.87);
+\draw[chosen,line width=0.9pt] (10.07,-1.07) rectangle (11.93,-2.93);
+\draw[hatch,line width=0.6pt] (-0.13,-2.87) -- (0.13,-3.13) (-0.13,-3.13) -- (0.13,-2.87);
+\draw[hatch,line width=0.6pt] (4.87,-2.87) -- (5.13,-3.13) (4.87,-3.13) -- (5.13,-2.87);
+\draw[hatch,line width=0.6pt] (6.87,-2.87) -- (7.13,-3.13) (6.87,-3.13) -- (7.13,-2.87);
+\draw[hatch,line width=0.6pt] (7.87,-2.87) -- (8.13,-3.13) (7.87,-3.13) -- (8.13,-2.87);
+\fill[candtint,fill opacity=0.55] (8.07,-2.07) rectangle (9.93,-3.93);
+\draw[candc,densely dashed,line width=0.8pt] (8.07,-2.07) rectangle (9.93,-3.93);
+\draw[hatch,line width=0.6pt] (9.87,-2.87) -- (10.13,-3.13) (9.87,-3.13) -- (10.13,-2.87);
+\draw[chosen,line width=0.9pt] (10.07,-2.07) rectangle (11.93,-3.93);
+\draw[chosen,line width=0.9pt] (5.07,-3.07) rectangle (6.93,-4.93);
+\fill[candtint,fill opacity=0.55] (7.07,-3.07) rectangle (8.93,-4.93);
+\draw[candc,densely dashed,line width=0.8pt] (7.07,-3.07) rectangle (8.93,-4.93);
+\draw[hatch,line width=0.6pt] (9.87,-3.87) -- (10.13,-4.13) (9.87,-4.13) -- (10.13,-3.87);
+\draw[hatch,line width=0.6pt] (-0.13,-4.87) -- (0.13,-5.13) (-0.13,-5.13) -- (0.13,-4.87);
+\draw[hatch,line width=0.6pt] (4.87,-4.87) -- (5.13,-5.13) (4.87,-5.13) -- (5.13,-4.87);
+\draw[hatch,line width=0.6pt] (6.87,-4.87) -- (7.13,-5.13) (6.87,-5.13) -- (7.13,-4.87);
+\draw[hatch,line width=0.6pt] (1.87,-5.87) -- (2.13,-6.13) (1.87,-6.13) -- (2.13,-5.87);
+\draw[hatch,line width=0.6pt] (3.87,-5.87) -- (4.13,-6.13) (3.87,-6.13) -- (4.13,-5.87);
+\draw[hatch,line width=0.6pt] (7.87,-5.87) -- (8.13,-6.13) (7.87,-6.13) -- (8.13,-5.87);
+\draw[hatch,line width=0.6pt] (9.87,-5.87) -- (10.13,-6.13) (9.87,-6.13) -- (10.13,-5.87);
+\draw[chosen,line width=0.9pt] (2.07,-6.07) rectangle (3.93,-7.93);
+\draw[hatch,line width=0.6pt] (3.87,-6.87) -- (4.13,-7.13) (3.87,-7.13) -- (4.13,-6.87);
+\draw[hatch,line width=0.6pt] (5.87,-6.87) -- (6.13,-7.13) (5.87,-7.13) -- (6.13,-6.87);
+\draw[chosen,line width=0.9pt] (8.07,-6.07) rectangle (9.93,-7.93);
+\draw[hatch,line width=0.6pt] (-0.13,-7.87) -- (0.13,-8.13) (-0.13,-8.13) -- (0.13,-7.87);
+\draw[hatch,line width=0.6pt] (1.87,-7.87) -- (2.13,-8.13) (1.87,-8.13) -- (2.13,-7.87);
+\draw[hatch,line width=0.6pt] (3.87,-7.87) -- (4.13,-8.13) (3.87,-8.13) -- (4.13,-7.87);
+\draw[chosen,line width=0.9pt] (4.07,-7.07) rectangle (5.93,-8.93);
+\draw[hatch,line width=0.6pt] (7.87,-7.87) -- (8.13,-8.13) (7.87,-8.13) -- (8.13,-7.87);
+\draw[hatch,line width=0.6pt] (9.87,-7.87) -- (10.13,-8.13) (9.87,-8.13) -- (10.13,-7.87);
+\draw[hatch,line width=0.6pt] (-0.13,-8.87) -- (0.13,-9.13) (-0.13,-9.13) -- (0.13,-8.87);
+\draw[hatch,line width=0.6pt] (1.87,-8.87) -- (2.13,-9.13) (1.87,-9.13) -- (2.13,-8.87);
+\draw[hatch,line width=0.6pt] (3.87,-8.87) -- (4.13,-9.13) (3.87,-9.13) -- (4.13,-8.87);
+\draw[hatch,line width=0.6pt] (5.87,-8.87) -- (6.13,-9.13) (5.87,-9.13) -- (6.13,-8.87);
+\fill[candtint,fill opacity=0.55] (8.07,-8.07) rectangle (9.93,-9.93);
+\draw[candc,densely dashed,line width=0.8pt] (8.07,-8.07) rectangle (9.93,-9.93);
+\draw[hatch,line width=0.6pt] (9.87,-8.87) -- (10.13,-9.13) (9.87,-9.13) -- (10.13,-8.87);
+\draw[candc,line width=1.5pt] (7.04,-4.04) rectangle (8.96,-5.96);
+\draw[candc,line width=1.5pt] (7.04,-6.04) rectangle (8.96,-7.96);
+\draw[bad,line width=1.1pt] (8.1,-2.1) rectangle (9.9,-3.9);
+\draw[bad,line width=1.1pt] (7.1,-3.1) rectangle (8.9,-4.9);
+\fill[bad] (8.15,-3.15) rectangle (8.85,-3.85);
+\end{scope}
+\node[font=\scriptsize\bfseries,text=ink,fill=white,fill opacity=0.8,text opacity=1,inner sep=1pt] at (8,-5) {$Z$};
+\end{tikzpicture}\\[2pt]
+\figlabel{map of squares} & \figlabel{real space}
+\end{tabular}\\[6pt]
+\begin{tabular}{@{}c@{\hspace{0.7cm}}c@{}}
+\begin{tikzpicture}[x=0.34cm,y=0.34cm,baseline=(current bounding box.north)]
+\node[font=\tiny,text=inksoft] at (0.5,0.45) {8};
+\node[font=\tiny,text=inksoft] at (1.5,0.45) {9};
+\node[font=\tiny,text=inksoft] at (2.5,0.45) {10};
+\node[font=\tiny,text=inksoft] at (3.5,0.45) {11};
+\node[font=\tiny,text=inksoft] at (4.5,0.45) {12};
+\node[font=\tiny,text=inksoft] at (5.5,0.45) {13};
+\node[font=\tiny,text=inksoft] at (6.5,0.45) {14};
+\node[font=\tiny,text=inksoft] at (7.5,0.45) {15};
+\node[font=\tiny,text=inksoft] at (8.5,0.45) {16};
+\node[font=\tiny,text=inksoft] at (9.5,0.45) {17};
+\node[font=\tiny,text=inksoft] at (10.5,0.45) {18};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-0.5) {5};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-1.5) {6};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-2.5) {7};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-3.5) {8};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-4.5) {9};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-5.5) {10};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-6.5) {11};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-7.5) {12};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-8.5) {13};
+\fill[blockedc] (7,0) rectangle (8,-1);
+\fill[pattern=north east lines,pattern color=hatch] (7,0) rectangle (8,-1);
+\fill[blockedc] (8,0) rectangle (9,-1);
+\fill[pattern=north east lines,pattern color=hatch] (8,0) rectangle (9,-1);
+\fill[blockedc] (9,0) rectangle (10,-1);
+\fill[pattern=north east lines,pattern color=hatch] (9,0) rectangle (10,-1);
+\fill[blockedc] (10,0) rectangle (11,-1);
+\fill[pattern=north east lines,pattern color=hatch] (10,0) rectangle (11,-1);
+\fill[chosen] (8,-1) rectangle (9,-2);
+\fill[blockedc] (9,-1) rectangle (10,-2);
+\fill[pattern=north east lines,pattern color=hatch] (9,-1) rectangle (10,-2);
+\fill[chosen] (10,-1) rectangle (11,-2);
+\fill[blockedc] (4,-2) rectangle (5,-3);
+\fill[pattern=north east lines,pattern color=hatch] (4,-2) rectangle (5,-3);
+\fill[blockedc] (6,-2) rectangle (7,-3);
+\fill[pattern=north east lines,pattern color=hatch] (6,-2) rectangle (7,-3);
+\fill[blockedc] (7,-2) rectangle (8,-3);
+\fill[pattern=north east lines,pattern color=hatch] (7,-2) rectangle (8,-3);
+\fill[candtint] (8,-2) rectangle (9,-3);
+\fill[blockedc] (9,-2) rectangle (10,-3);
+\fill[pattern=north east lines,pattern color=hatch] (9,-2) rectangle (10,-3);
+\fill[chosen] (10,-2) rectangle (11,-3);
+\fill[chosen] (5,-3) rectangle (6,-4);
+\fill[candtint] (7,-3) rectangle (8,-4);
+\fill[candtint] (8,-3) rectangle (9,-4);
+\fill[blockedc] (9,-3) rectangle (10,-4);
+\fill[pattern=north east lines,pattern color=hatch] (9,-3) rectangle (10,-4);
+\fill[blockedc] (4,-4) rectangle (5,-5);
+\fill[pattern=north east lines,pattern color=hatch] (4,-4) rectangle (5,-5);
+\fill[candtint] (5,-4) rectangle (6,-5);
+\fill[blockedc] (6,-4) rectangle (7,-5);
+\fill[pattern=north east lines,pattern color=hatch] (6,-4) rectangle (7,-5);
+\fill[candtint] (7,-4) rectangle (8,-5);
+\fill[blockedc] (1,-5) rectangle (2,-6);
+\fill[pattern=north east lines,pattern color=hatch] (1,-5) rectangle (2,-6);
+\fill[blockedc] (3,-5) rectangle (4,-6);
+\fill[pattern=north east lines,pattern color=hatch] (3,-5) rectangle (4,-6);
+\fill[blockedc] (7,-5) rectangle (8,-6);
+\fill[pattern=north east lines,pattern color=hatch] (7,-5) rectangle (8,-6);
+\fill[blockedc] (9,-5) rectangle (10,-6);
+\fill[pattern=north east lines,pattern color=hatch] (9,-5) rectangle (10,-6);
+\fill[chosen] (2,-6) rectangle (3,-7);
+\fill[blockedc] (3,-6) rectangle (4,-7);
+\fill[pattern=north east lines,pattern color=hatch] (3,-6) rectangle (4,-7);
+\fill[candtint] (4,-6) rectangle (5,-7);
+\fill[blockedc] (5,-6) rectangle (6,-7);
+\fill[pattern=north east lines,pattern color=hatch] (5,-6) rectangle (6,-7);
+\fill[candtint] (6,-6) rectangle (7,-7);
+\fill[chosen] (8,-6) rectangle (9,-7);
+\fill[blockedc] (1,-7) rectangle (2,-8);
+\fill[pattern=north east lines,pattern color=hatch] (1,-7) rectangle (2,-8);
+\fill[blockedc] (3,-7) rectangle (4,-8);
+\fill[pattern=north east lines,pattern color=hatch] (3,-7) rectangle (4,-8);
+\fill[chosen] (4,-7) rectangle (5,-8);
+\fill[blockedc] (7,-7) rectangle (8,-8);
+\fill[pattern=north east lines,pattern color=hatch] (7,-7) rectangle (8,-8);
+\fill[blockedc] (9,-7) rectangle (10,-8);
+\fill[pattern=north east lines,pattern color=hatch] (9,-7) rectangle (10,-8);
+\fill[blockedc] (1,-8) rectangle (2,-9);
+\fill[pattern=north east lines,pattern color=hatch] (1,-8) rectangle (2,-9);
+\fill[blockedc] (3,-8) rectangle (4,-9);
+\fill[pattern=north east lines,pattern color=hatch] (3,-8) rectangle (4,-9);
+\fill[blockedc] (5,-8) rectangle (6,-9);
+\fill[pattern=north east lines,pattern color=hatch] (5,-8) rectangle (6,-9);
+\fill[blockedc] (9,-8) rectangle (10,-9);
+\fill[pattern=north east lines,pattern color=hatch] (9,-8) rectangle (10,-9);
+\draw[gridc,line width=0.3pt,step=1] (0,-9) grid (11,0);
+\draw[candc,line width=1.4pt] (3.07,-4.07) rectangle (3.93,-4.93);
+\draw[bad,line width=1pt] (8.5,-2.5) -- (7.5,-3.5) (8.5,-2.5) circle (0.4) (7.5,-3.5) circle (0.4);
+\draw[bad,line width=1pt] (8.5,-3.5) -- (7.5,-4.5) (8.5,-3.5) circle (0.4) (7.5,-4.5) circle (0.4);
+\end{tikzpicture}
+&
+\begin{tikzpicture}[x=0.31cm,y=0.31cm,baseline=(current bounding box.north)]
+\node[font=\tiny,text=inksoft] at (0.5,0.45) {8};
+\node[font=\tiny,text=inksoft] at (1.5,0.45) {9};
+\node[font=\tiny,text=inksoft] at (2.5,0.45) {10};
+\node[font=\tiny,text=inksoft] at (3.5,0.45) {11};
+\node[font=\tiny,text=inksoft] at (4.5,0.45) {12};
+\node[font=\tiny,text=inksoft] at (5.5,0.45) {13};
+\node[font=\tiny,text=inksoft] at (6.5,0.45) {14};
+\node[font=\tiny,text=inksoft] at (7.5,0.45) {15};
+\node[font=\tiny,text=inksoft] at (8.5,0.45) {16};
+\node[font=\tiny,text=inksoft] at (9.5,0.45) {17};
+\node[font=\tiny,text=inksoft] at (10.5,0.45) {18};
+\node[font=\tiny,text=inksoft] at (11.5,0.45) {19};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-0.5) {5};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-1.5) {6};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-2.5) {7};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-3.5) {8};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-4.5) {9};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-5.5) {10};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-6.5) {11};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-7.5) {12};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-8.5) {13};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-9.5) {14};
+\begin{scope}
+\clip (0,-10) rectangle (12,0);
+\fill[chosen,fill opacity=0.32] (9,1) rectangle (11,-1);
+\fill[chosen,fill opacity=0.32] (10,1) rectangle (12,-1);
+\fill[chosen,fill opacity=0.32] (8,-1) rectangle (10,-3);
+\fill[chosen,fill opacity=0.32] (10,-1) rectangle (12,-3);
+\fill[chosen,fill opacity=0.32] (10,-2) rectangle (12,-4);
+\fill[chosen,fill opacity=0.32] (5,-3) rectangle (7,-5);
+\fill[chosen,fill opacity=0.32] (2,-6) rectangle (4,-8);
+\fill[chosen,fill opacity=0.32] (8,-6) rectangle (10,-8);
+\fill[chosen,fill opacity=0.32] (4,-7) rectangle (6,-9);
+\draw[gridc,line width=0.3pt,step=1] (0,-10) grid (12,0);
+\draw[hatch,line width=0.6pt] (1.87,0.13) -- (2.13,-0.13) (1.87,-0.13) -- (2.13,0.13);
+\draw[hatch,line width=0.6pt] (3.87,0.13) -- (4.13,-0.13) (3.87,-0.13) -- (4.13,0.13);
+\draw[chosen,line width=0.9pt] (9.07,0.93) rectangle (10.93,-0.93);
+\draw[chosen,line width=0.9pt] (10.07,0.93) rectangle (11.93,-0.93);
+\draw[hatch,line width=0.6pt] (7.87,-0.87) -- (8.13,-1.13) (7.87,-1.13) -- (8.13,-0.87);
+\draw[hatch,line width=0.6pt] (8.87,-0.87) -- (9.13,-1.13) (8.87,-1.13) -- (9.13,-0.87);
+\draw[hatch,line width=0.6pt] (9.87,-0.87) -- (10.13,-1.13) (9.87,-1.13) -- (10.13,-0.87);
+\draw[hatch,line width=0.6pt] (10.87,-0.87) -- (11.13,-1.13) (10.87,-1.13) -- (11.13,-0.87);
+\draw[chosen,line width=0.9pt] (8.07,-1.07) rectangle (9.93,-2.93);
+\draw[hatch,line width=0.6pt] (9.87,-1.87) -- (10.13,-2.13) (9.87,-2.13) -- (10.13,-1.87);
+\draw[chosen,line width=0.9pt] (10.07,-1.07) rectangle (11.93,-2.93);
+\draw[hatch,line width=0.6pt] (-0.13,-2.87) -- (0.13,-3.13) (-0.13,-3.13) -- (0.13,-2.87);
+\draw[hatch,line width=0.6pt] (4.87,-2.87) -- (5.13,-3.13) (4.87,-3.13) -- (5.13,-2.87);
+\draw[hatch,line width=0.6pt] (6.87,-2.87) -- (7.13,-3.13) (6.87,-3.13) -- (7.13,-2.87);
+\draw[hatch,line width=0.6pt] (7.87,-2.87) -- (8.13,-3.13) (7.87,-3.13) -- (8.13,-2.87);
+\fill[candtint,fill opacity=0.55] (8.07,-2.07) rectangle (9.93,-3.93);
+\draw[candc,densely dashed,line width=0.8pt] (8.07,-2.07) rectangle (9.93,-3.93);
+\draw[hatch,line width=0.6pt] (9.87,-2.87) -- (10.13,-3.13) (9.87,-3.13) -- (10.13,-2.87);
+\draw[chosen,line width=0.9pt] (10.07,-2.07) rectangle (11.93,-3.93);
+\draw[chosen,line width=0.9pt] (5.07,-3.07) rectangle (6.93,-4.93);
+\fill[candtint,fill opacity=0.55] (7.07,-3.07) rectangle (8.93,-4.93);
+\draw[candc,densely dashed,line width=0.8pt] (7.07,-3.07) rectangle (8.93,-4.93);
+\fill[candtint,fill opacity=0.55] (8.07,-3.07) rectangle (9.93,-4.93);
+\draw[candc,densely dashed,line width=0.8pt] (8.07,-3.07) rectangle (9.93,-4.93);
+\draw[hatch,line width=0.6pt] (9.87,-3.87) -- (10.13,-4.13) (9.87,-4.13) -- (10.13,-3.87);
+\draw[hatch,line width=0.6pt] (-0.13,-4.87) -- (0.13,-5.13) (-0.13,-5.13) -- (0.13,-4.87);
+\draw[hatch,line width=0.6pt] (4.87,-4.87) -- (5.13,-5.13) (4.87,-5.13) -- (5.13,-4.87);
+\fill[candtint,fill opacity=0.55] (5.07,-4.07) rectangle (6.93,-5.93);
+\draw[candc,densely dashed,line width=0.8pt] (5.07,-4.07) rectangle (6.93,-5.93);
+\draw[hatch,line width=0.6pt] (6.87,-4.87) -- (7.13,-5.13) (6.87,-5.13) -- (7.13,-4.87);
+\fill[candtint,fill opacity=0.55] (7.07,-4.07) rectangle (8.93,-5.93);
+\draw[candc,densely dashed,line width=0.8pt] (7.07,-4.07) rectangle (8.93,-5.93);
+\draw[hatch,line width=0.6pt] (1.87,-5.87) -- (2.13,-6.13) (1.87,-6.13) -- (2.13,-5.87);
+\draw[hatch,line width=0.6pt] (3.87,-5.87) -- (4.13,-6.13) (3.87,-6.13) -- (4.13,-5.87);
+\draw[hatch,line width=0.6pt] (7.87,-5.87) -- (8.13,-6.13) (7.87,-6.13) -- (8.13,-5.87);
+\draw[hatch,line width=0.6pt] (9.87,-5.87) -- (10.13,-6.13) (9.87,-6.13) -- (10.13,-5.87);
+\draw[chosen,line width=0.9pt] (2.07,-6.07) rectangle (3.93,-7.93);
+\draw[hatch,line width=0.6pt] (3.87,-6.87) -- (4.13,-7.13) (3.87,-7.13) -- (4.13,-6.87);
+\fill[candtint,fill opacity=0.55] (4.07,-6.07) rectangle (5.93,-7.93);
+\draw[candc,densely dashed,line width=0.8pt] (4.07,-6.07) rectangle (5.93,-7.93);
+\draw[hatch,line width=0.6pt] (5.87,-6.87) -- (6.13,-7.13) (5.87,-7.13) -- (6.13,-6.87);
+\fill[candtint,fill opacity=0.55] (6.07,-6.07) rectangle (7.93,-7.93);
+\draw[candc,densely dashed,line width=0.8pt] (6.07,-6.07) rectangle (7.93,-7.93);
+\draw[chosen,line width=0.9pt] (8.07,-6.07) rectangle (9.93,-7.93);
+\draw[hatch,line width=0.6pt] (-0.13,-7.87) -- (0.13,-8.13) (-0.13,-8.13) -- (0.13,-7.87);
+\draw[hatch,line width=0.6pt] (1.87,-7.87) -- (2.13,-8.13) (1.87,-8.13) -- (2.13,-7.87);
+\draw[hatch,line width=0.6pt] (3.87,-7.87) -- (4.13,-8.13) (3.87,-8.13) -- (4.13,-7.87);
+\draw[chosen,line width=0.9pt] (4.07,-7.07) rectangle (5.93,-8.93);
+\draw[hatch,line width=0.6pt] (7.87,-7.87) -- (8.13,-8.13) (7.87,-8.13) -- (8.13,-7.87);
+\draw[hatch,line width=0.6pt] (9.87,-7.87) -- (10.13,-8.13) (9.87,-8.13) -- (10.13,-7.87);
+\draw[hatch,line width=0.6pt] (-0.13,-8.87) -- (0.13,-9.13) (-0.13,-9.13) -- (0.13,-8.87);
+\draw[hatch,line width=0.6pt] (1.87,-8.87) -- (2.13,-9.13) (1.87,-9.13) -- (2.13,-8.87);
+\draw[hatch,line width=0.6pt] (3.87,-8.87) -- (4.13,-9.13) (3.87,-9.13) -- (4.13,-8.87);
+\draw[hatch,line width=0.6pt] (5.87,-8.87) -- (6.13,-9.13) (5.87,-9.13) -- (6.13,-8.87);
+\draw[hatch,line width=0.6pt] (9.87,-8.87) -- (10.13,-9.13) (9.87,-9.13) -- (10.13,-8.87);
+\draw[candc,line width=1.5pt] (3.04,-4.04) rectangle (4.96,-5.96);
+\draw[bad,line width=1.1pt] (8.1,-2.1) rectangle (9.9,-3.9);
+\draw[bad,line width=1.1pt] (7.1,-3.1) rectangle (8.9,-4.9);
+\fill[bad] (8.15,-3.15) rectangle (8.85,-3.85);
+\draw[bad,line width=1.1pt] (8.1,-3.1) rectangle (9.9,-4.9);
+\draw[bad,line width=1.1pt] (7.1,-4.1) rectangle (8.9,-5.9);
+\fill[bad] (8.15,-4.15) rectangle (8.85,-4.85);
+\end{scope}
+\end{tikzpicture}\\[2pt]
+\figlabel{map of squares} & \figlabel{real space}
+\end{tabular}
+\caption{Swept map seed 1, superlattice placement tiles, as one pass reports it. Top: $Z=(9,15)$ forces $(8,15)$ and $(7,16)$, whose squares would overlap in pixel $(8,16)$ (red); $(11,15)$ (also outlined) forces $(9,15)$'s cells and runs into the same pair. Bottom: $(9,11)$ is refuted only through its n-ary facts; its chain up to the first contradiction has 8 cells and two blocking pairs.}
+\end{figure}
+
+\inreal
+Placing the square $Z=(9,15)$ leaves two pixels with one square each, $(8,15)$ and $(7,16)$. Those two squares would overlap in a single corner pixel, $(8,16)$; whichever is placed forbids the other, and the other's pixel becomes a hole. So the square $Z$ can never be part of a cover.
+
+\onmap
+$Z$ forces two cells that are diagonal neighbours: they block each other. One pass reports three refuted candidates: $(9,15)$, $(11,15)$ and $(9,11)$. The pyramid finds them during the pass: a candidate whose reach in the tiles holds two cells that block each other. Shown here is each chain up to its \emph{first} contradiction only (\code{Base.\allowbreak test.\allowbreak refutation}).
+
+\interms
+$Z$'s aliases contain two cells that block each other; in the defect-term reading of F\,9, a defect term whose remaining members are all aliases of $Z$: $\T{Z}\to\bot$. The code finds it by the diagonal pair in the chain, not by stored defect terms (those are a proposal, F\,4).
+
+%------------------------------------------------------------------
+\section{Why a refutation is permanent}
+
+\inreal
+Every later placement only takes squares away from pixels: a placed square forbids its four corner neighbours, and nothing ever gives a forbidden square back. A pixel that $Z$ leaves with one square keeps at most that one square in every later picture. So if placing $Z$ leaves a hole now, it does so in every later picture: \textbf{no complete cover contains the square $Z$}.
+
+\onmap
+States only go free $\to$ chosen and free $\to$ blocked. If $(8,15)$ is later chosen from elsewhere, it blocks $(7,16)$, which $Z$ still forces; if $(7,16)$ gets blocked, $Z$ forces a blocked cell. Either way it is the hole again. The earlier assumption that ``once one of the blocked cells is chosen, $Z$ becomes eligible again'' (12 November) is wrong.
+
+\interms
+Terms only shrink (a chosen member drops out) or die (a blocked member). A link $Z\to y$, once there, stays until $y$ is decided; the refutation, derived from such links, stays valid in every later state.
+
+\paragraph{The block-explicit rule.} A refuted candidate is blocked: its square is forbidden. It stands beside the \textbf{seat rule} (a pixel with one square left gets that square). Both turn a fact that holds in every complete cover into a state, and both are applied by the CPU between passes.
+
+\paragraph{No freedom is lost.} Blocking $Z$ removes no complete cover, since none contains $Z$. A seat that the block creates is in every complete cover too: with $Z$ out of every cover, that pixel's last square is its only cover. The set of complete covers is the same before and after a block-explicit step.
+
+%------------------------------------------------------------------
+\section{As implemented: the clean split}
+
+The pass is \emph{analysis only}: it answers ``if $Z$ is placed, this will happen'' and never changes the picture. Acting on its findings is the CPU's placement step.
+
+\begin{algebra}
+\textbf{Pass} (\code{Pyramid.onepass}), on a fixed state:\\
+\quad 1.\ \code{init\_map}: conditions from \code{.state}\\
+\quad 2.\ suspend the candidates an earlier run found refuted (none at first; \code{Base.suspend\_contradictory})\\
+\quad 3.\ up and down passes with round trips; every secondary pass finds, at base level, blocking pairs and self-blocking candidates $(Z,Z)$ from what it delivered to the tiles (\code{Base.blocked\_level})\\
+\quad 4.\ refuted: $(Z,Z)$ in \code{.blocked}, or through n-ary facts (\code{Base.contradictory\_after\_nary}) $\Rightarrow$ pass rerun from 1 with them suspended\\
+\quad 5.\ report: \code{mem.refuted}, the set of refuted candidates\\[0.4em]
+\textbf{CPU placement step} (\code{Pyramid.block_explicit}):\\
+\quad 6.\ block-explicit rule: every reported $Z$ gets \code{.state = blocked}\\
+\quad 7.\ seat rule: fill seats to a fixed point (\code{Pyramid.fill\_seats}); a real pixel with all four squares forbidden raises \code{Uncompletable}\\
+\quad 8.\ log the round in \code{mem.block\_explicit\_rounds}; next pass\\[0.4em]
+\cmt{\code{Pyramid.analyse\_and\_block\_explicit} alternates the two until a pass refutes nothing.}
+\end{algebra}
+
+\begin{figure}[H]\centering
+\begin{tabular}{@{}c@{\hspace{0.7cm}}c@{}}
+\begin{tikzpicture}[x=0.34cm,y=0.34cm,baseline=(current bounding box.north)]
+\node[font=\tiny,text=inksoft] at (0.5,0.45) {8};
+\node[font=\tiny,text=inksoft] at (1.5,0.45) {9};
+\node[font=\tiny,text=inksoft] at (2.5,0.45) {10};
+\node[font=\tiny,text=inksoft] at (3.5,0.45) {11};
+\node[font=\tiny,text=inksoft] at (4.5,0.45) {12};
+\node[font=\tiny,text=inksoft] at (5.5,0.45) {13};
+\node[font=\tiny,text=inksoft] at (6.5,0.45) {14};
+\node[font=\tiny,text=inksoft] at (7.5,0.45) {15};
+\node[font=\tiny,text=inksoft] at (8.5,0.45) {16};
+\node[font=\tiny,text=inksoft] at (9.5,0.45) {17};
+\node[font=\tiny,text=inksoft] at (10.5,0.45) {18};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-0.5) {5};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-1.5) {6};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-2.5) {7};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-3.5) {8};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-4.5) {9};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-5.5) {10};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-6.5) {11};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-7.5) {12};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-8.5) {13};
+\fill[blockedc] (7,0) rectangle (8,-1);
+\fill[pattern=north east lines,pattern color=hatch] (7,0) rectangle (8,-1);
+\fill[blockedc] (8,0) rectangle (9,-1);
+\fill[pattern=north east lines,pattern color=hatch] (8,0) rectangle (9,-1);
+\fill[blockedc] (9,0) rectangle (10,-1);
+\fill[pattern=north east lines,pattern color=hatch] (9,0) rectangle (10,-1);
+\fill[blockedc] (10,0) rectangle (11,-1);
+\fill[pattern=north east lines,pattern color=hatch] (10,0) rectangle (11,-1);
+\fill[chosen] (8,-1) rectangle (9,-2);
+\fill[blockedc] (9,-1) rectangle (10,-2);
+\fill[pattern=north east lines,pattern color=hatch] (9,-1) rectangle (10,-2);
+\fill[chosen] (10,-1) rectangle (11,-2);
+\fill[blockedc] (4,-2) rectangle (5,-3);
+\fill[pattern=north east lines,pattern color=hatch] (4,-2) rectangle (5,-3);
+\fill[blockedc] (6,-2) rectangle (7,-3);
+\fill[pattern=north east lines,pattern color=hatch] (6,-2) rectangle (7,-3);
+\fill[blockedc] (7,-2) rectangle (8,-3);
+\fill[pattern=north east lines,pattern color=hatch] (7,-2) rectangle (8,-3);
+\fill[blockedc] (9,-2) rectangle (10,-3);
+\fill[pattern=north east lines,pattern color=hatch] (9,-2) rectangle (10,-3);
+\fill[chosen] (10,-2) rectangle (11,-3);
+\fill[chosen] (5,-3) rectangle (6,-4);
+\fill[blockedc] (9,-3) rectangle (10,-4);
+\fill[pattern=north east lines,pattern color=hatch] (9,-3) rectangle (10,-4);
+\fill[blockedc] (3,-4) rectangle (4,-5);
+\fill[pattern=north east lines,pattern color=hatch] (3,-4) rectangle (4,-5);
+\fill[blockedc] (4,-4) rectangle (5,-5);
+\fill[pattern=north east lines,pattern color=hatch] (4,-4) rectangle (5,-5);
+\fill[blockedc] (5,-4) rectangle (6,-5);
+\fill[pattern=north east lines,pattern color=hatch] (5,-4) rectangle (6,-5);
+\fill[blockedc] (6,-4) rectangle (7,-5);
+\fill[pattern=north east lines,pattern color=hatch] (6,-4) rectangle (7,-5);
+\fill[blockedc] (7,-4) rectangle (8,-5);
+\fill[pattern=north east lines,pattern color=hatch] (7,-4) rectangle (8,-5);
+\fill[blockedc] (1,-5) rectangle (2,-6);
+\fill[pattern=north east lines,pattern color=hatch] (1,-5) rectangle (2,-6);
+\fill[blockedc] (3,-5) rectangle (4,-6);
+\fill[pattern=north east lines,pattern color=hatch] (3,-5) rectangle (4,-6);
+\fill[chosen] (4,-5) rectangle (5,-6);
+\fill[chosen] (6,-5) rectangle (7,-6);
+\fill[blockedc] (7,-5) rectangle (8,-6);
+\fill[pattern=north east lines,pattern color=hatch] (7,-5) rectangle (8,-6);
+\fill[blockedc] (9,-5) rectangle (10,-6);
+\fill[pattern=north east lines,pattern color=hatch] (9,-5) rectangle (10,-6);
+\fill[chosen] (2,-6) rectangle (3,-7);
+\fill[blockedc] (3,-6) rectangle (4,-7);
+\fill[pattern=north east lines,pattern color=hatch] (3,-6) rectangle (4,-7);
+\fill[blockedc] (5,-6) rectangle (6,-7);
+\fill[pattern=north east lines,pattern color=hatch] (5,-6) rectangle (6,-7);
+\fill[blockedc] (7,-6) rectangle (8,-7);
+\fill[pattern=north east lines,pattern color=hatch] (7,-6) rectangle (8,-7);
+\fill[chosen] (8,-6) rectangle (9,-7);
+\fill[blockedc] (1,-7) rectangle (2,-8);
+\fill[pattern=north east lines,pattern color=hatch] (1,-7) rectangle (2,-8);
+\fill[blockedc] (3,-7) rectangle (4,-8);
+\fill[pattern=north east lines,pattern color=hatch] (3,-7) rectangle (4,-8);
+\fill[chosen] (4,-7) rectangle (5,-8);
+\fill[blockedc] (7,-7) rectangle (8,-8);
+\fill[pattern=north east lines,pattern color=hatch] (7,-7) rectangle (8,-8);
+\fill[blockedc] (9,-7) rectangle (10,-8);
+\fill[pattern=north east lines,pattern color=hatch] (9,-7) rectangle (10,-8);
+\fill[blockedc] (1,-8) rectangle (2,-9);
+\fill[pattern=north east lines,pattern color=hatch] (1,-8) rectangle (2,-9);
+\fill[blockedc] (3,-8) rectangle (4,-9);
+\fill[pattern=north east lines,pattern color=hatch] (3,-8) rectangle (4,-9);
+\fill[blockedc] (5,-8) rectangle (6,-9);
+\fill[pattern=north east lines,pattern color=hatch] (5,-8) rectangle (6,-9);
+\fill[blockedc] (9,-8) rectangle (10,-9);
+\fill[pattern=north east lines,pattern color=hatch] (9,-8) rectangle (10,-9);
+\draw[gridc,line width=0.3pt,step=1] (0,-9) grid (11,0);
+\draw[bad,line width=0.7pt] (3.06,-4.06) rectangle (3.94,-4.9399999999999995);
+\draw[ink,densely dashed,line width=0.6pt] (5.12,-4.12) rectangle (5.88,-4.88);
+\draw[bad,line width=0.7pt] (7.06,-4.06) rectangle (7.9399999999999995,-4.9399999999999995);
+\draw[bad,line width=0.7pt] (7.06,-6.06) rectangle (7.9399999999999995,-6.9399999999999995);
+\draw[focus,line width=0.9pt,rounded corners=1.5pt] (2.9,-3.9) rectangle (5.1,-6.1);
+\draw[focus,line width=0.9pt,rounded corners=1.5pt] (5.9,-3.9) rectangle (8.1,-6.1);
+\draw[focus,line width=1.4pt] (4.07,-5.07) rectangle (4.93,-5.93);
+\draw[focus,line width=1.4pt] (6.07,-5.07) rectangle (6.93,-5.93);
+\end{tikzpicture}
+&
+\begin{tikzpicture}[x=0.31cm,y=0.31cm,baseline=(current bounding box.north)]
+\node[font=\tiny,text=inksoft] at (0.5,0.45) {8};
+\node[font=\tiny,text=inksoft] at (1.5,0.45) {9};
+\node[font=\tiny,text=inksoft] at (2.5,0.45) {10};
+\node[font=\tiny,text=inksoft] at (3.5,0.45) {11};
+\node[font=\tiny,text=inksoft] at (4.5,0.45) {12};
+\node[font=\tiny,text=inksoft] at (5.5,0.45) {13};
+\node[font=\tiny,text=inksoft] at (6.5,0.45) {14};
+\node[font=\tiny,text=inksoft] at (7.5,0.45) {15};
+\node[font=\tiny,text=inksoft] at (8.5,0.45) {16};
+\node[font=\tiny,text=inksoft] at (9.5,0.45) {17};
+\node[font=\tiny,text=inksoft] at (10.5,0.45) {18};
+\node[font=\tiny,text=inksoft] at (11.5,0.45) {19};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-0.5) {5};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-1.5) {6};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-2.5) {7};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-3.5) {8};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-4.5) {9};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-5.5) {10};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-6.5) {11};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-7.5) {12};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-8.5) {13};
+\node[font=\tiny,text=inksoft,anchor=east] at (-0.1,-9.5) {14};
+\begin{scope}
+\clip (0,-10) rectangle (12,0);
+\fill[chosen,fill opacity=0.32] (9,1) rectangle (11,-1);
+\fill[chosen,fill opacity=0.32] (10,1) rectangle (12,-1);
+\fill[chosen,fill opacity=0.32] (8,-1) rectangle (10,-3);
+\fill[chosen,fill opacity=0.32] (10,-1) rectangle (12,-3);
+\fill[chosen,fill opacity=0.32] (10,-2) rectangle (12,-4);
+\fill[chosen,fill opacity=0.32] (5,-3) rectangle (7,-5);
+\fill[chosen,fill opacity=0.32] (4,-5) rectangle (6,-7);
+\fill[chosen,fill opacity=0.32] (6,-5) rectangle (8,-7);
+\fill[chosen,fill opacity=0.32] (2,-6) rectangle (4,-8);
+\fill[chosen,fill opacity=0.32] (8,-6) rectangle (10,-8);
+\fill[chosen,fill opacity=0.32] (4,-7) rectangle (6,-9);
+\draw[gridc,line width=0.3pt,step=1] (0,-10) grid (12,0);
+\draw[hatch,line width=0.6pt] (1.87,0.13) -- (2.13,-0.13) (1.87,-0.13) -- (2.13,0.13);
+\draw[hatch,line width=0.6pt] (3.87,0.13) -- (4.13,-0.13) (3.87,-0.13) -- (4.13,0.13);
+\draw[chosen,line width=0.9pt] (9.07,0.93) rectangle (10.93,-0.93);
+\draw[chosen,line width=0.9pt] (10.07,0.93) rectangle (11.93,-0.93);
+\draw[hatch,line width=0.6pt] (7.87,-0.87) -- (8.13,-1.13) (7.87,-1.13) -- (8.13,-0.87);
+\draw[hatch,line width=0.6pt] (8.87,-0.87) -- (9.13,-1.13) (8.87,-1.13) -- (9.13,-0.87);
+\draw[hatch,line width=0.6pt] (9.87,-0.87) -- (10.13,-1.13) (9.87,-1.13) -- (10.13,-0.87);
+\draw[hatch,line width=0.6pt] (10.87,-0.87) -- (11.13,-1.13) (10.87,-1.13) -- (11.13,-0.87);
+\draw[chosen,line width=0.9pt] (8.07,-1.07) rectangle (9.93,-2.93);
+\draw[hatch,line width=0.6pt] (9.87,-1.87) -- (10.13,-2.13) (9.87,-2.13) -- (10.13,-1.87);
+\draw[chosen,line width=0.9pt] (10.07,-1.07) rectangle (11.93,-2.93);
+\draw[hatch,line width=0.6pt] (-0.13,-2.87) -- (0.13,-3.13) (-0.13,-3.13) -- (0.13,-2.87);
+\draw[hatch,line width=0.6pt] (4.87,-2.87) -- (5.13,-3.13) (4.87,-3.13) -- (5.13,-2.87);
+\draw[hatch,line width=0.6pt] (6.87,-2.87) -- (7.13,-3.13) (6.87,-3.13) -- (7.13,-2.87);
+\draw[hatch,line width=0.6pt] (7.87,-2.87) -- (8.13,-3.13) (7.87,-3.13) -- (8.13,-2.87);
+\draw[hatch,line width=0.6pt] (9.87,-2.87) -- (10.13,-3.13) (9.87,-3.13) -- (10.13,-2.87);
+\draw[chosen,line width=0.9pt] (10.07,-2.07) rectangle (11.93,-3.93);
+\draw[chosen,line width=0.9pt] (5.07,-3.07) rectangle (6.93,-4.93);
+\draw[hatch,line width=0.6pt] (9.87,-3.87) -- (10.13,-4.13) (9.87,-4.13) -- (10.13,-3.87);
+\draw[hatch,line width=0.6pt] (-0.13,-4.87) -- (0.13,-5.13) (-0.13,-5.13) -- (0.13,-4.87);
+\draw[bad,line width=0.9pt] (3.8,-4.8) -- (4.2,-5.2) (3.8,-5.2) -- (4.2,-4.8);
+\draw[hatch,line width=0.6pt] (4.87,-4.87) -- (5.13,-5.13) (4.87,-5.13) -- (5.13,-4.87);
+\draw[ink,densely dashed,line width=0.6pt] (5.15,-4.15) rectangle (6.85,-5.85);
+\draw[hatch,line width=0.6pt] (5.87,-4.87) -- (6.13,-5.13) (5.87,-5.13) -- (6.13,-4.87);
+\draw[hatch,line width=0.6pt] (6.87,-4.87) -- (7.13,-5.13) (6.87,-5.13) -- (7.13,-4.87);
+\draw[bad,line width=0.9pt] (7.8,-4.8) -- (8.2,-5.2) (7.8,-5.2) -- (8.2,-4.8);
+\draw[hatch,line width=0.6pt] (1.87,-5.87) -- (2.13,-6.13) (1.87,-6.13) -- (2.13,-5.87);
+\draw[hatch,line width=0.6pt] (3.87,-5.87) -- (4.13,-6.13) (3.87,-6.13) -- (4.13,-5.87);
+\draw[chosen,line width=0.9pt] (4.07,-5.07) rectangle (5.93,-6.93);
+\draw[chosen,line width=0.9pt] (6.07,-5.07) rectangle (7.93,-6.93);
+\draw[hatch,line width=0.6pt] (7.87,-5.87) -- (8.13,-6.13) (7.87,-6.13) -- (8.13,-5.87);
+\draw[hatch,line width=0.6pt] (9.87,-5.87) -- (10.13,-6.13) (9.87,-6.13) -- (10.13,-5.87);
+\draw[chosen,line width=0.9pt] (2.07,-6.07) rectangle (3.93,-7.93);
+\draw[hatch,line width=0.6pt] (3.87,-6.87) -- (4.13,-7.13) (3.87,-7.13) -- (4.13,-6.87);
+\draw[hatch,line width=0.6pt] (5.87,-6.87) -- (6.13,-7.13) (5.87,-7.13) -- (6.13,-6.87);
+\draw[bad,line width=0.9pt] (7.8,-6.8) -- (8.2,-7.2) (7.8,-7.2) -- (8.2,-6.8);
+\draw[chosen,line width=0.9pt] (8.07,-6.07) rectangle (9.93,-7.93);
+\draw[hatch,line width=0.6pt] (-0.13,-7.87) -- (0.13,-8.13) (-0.13,-8.13) -- (0.13,-7.87);
+\draw[hatch,line width=0.6pt] (1.87,-7.87) -- (2.13,-8.13) (1.87,-8.13) -- (2.13,-7.87);
+\draw[hatch,line width=0.6pt] (3.87,-7.87) -- (4.13,-8.13) (3.87,-8.13) -- (4.13,-7.87);
+\draw[chosen,line width=0.9pt] (4.07,-7.07) rectangle (5.93,-8.93);
+\draw[hatch,line width=0.6pt] (7.87,-7.87) -- (8.13,-8.13) (7.87,-8.13) -- (8.13,-7.87);
+\draw[hatch,line width=0.6pt] (9.87,-7.87) -- (10.13,-8.13) (9.87,-8.13) -- (10.13,-7.87);
+\draw[hatch,line width=0.6pt] (-0.13,-8.87) -- (0.13,-9.13) (-0.13,-9.13) -- (0.13,-8.87);
+\draw[hatch,line width=0.6pt] (1.87,-8.87) -- (2.13,-9.13) (1.87,-9.13) -- (2.13,-8.87);
+\draw[hatch,line width=0.6pt] (3.87,-8.87) -- (4.13,-9.13) (3.87,-9.13) -- (4.13,-8.87);
+\draw[hatch,line width=0.6pt] (5.87,-8.87) -- (6.13,-9.13) (5.87,-9.13) -- (6.13,-8.87);
+\draw[hatch,line width=0.6pt] (9.87,-8.87) -- (10.13,-9.13) (9.87,-9.13) -- (10.13,-8.87);
+\draw[focus,line width=1.5pt] (4.04,-5.04) rectangle (5.96,-6.96);
+\draw[focus,line width=1.5pt] (6.04,-5.04) rectangle (7.96,-6.96);
+\draw[focus,line width=1.1pt] (4,-5) rectangle (5,-6);
+\draw[focus,line width=1.1pt] (7,-5) rectangle (8,-6);
+\end{scope}
+\end{tikzpicture}\\[2pt]
+\figlabel{map of squares} & \figlabel{real space}
+\end{tabular}
+\caption{After the CPU's block-explicit step. Red: the three refuted candidates, now blocked (forbidden). Blue: the seats this creates, $(10,12)$ and $(10,14)$, now placed, with the pixels they are the last square for, $(10,12)$ and $(10,15)$. Dashed: the position those seats forbid. The next pass on this state refutes nothing.}
+\end{figure}
+
+\inreal
+Within the pass, nothing is drawn: the squares $(9,11)$, $(9,15)$ and $(11,15)$ are only left out of the candidates. In the CPU step their positions become forbidden for good. That takes the second-to-last square from two pixels: pixel $(10,15)$ had only $(9,15)$ and $(10,14)$ left, and pixel $(10,12)$ only $(9,11)$ and $(10,12)$. So $(10,14)$ and $(10,12)$ are placed, and they forbid their own corner neighbours.
+
+\onmap
+Within the pass a refuted candidate is \emph{suspended}: no candidate, no chain, its own \code{.blocked} entry is $(Z,Z)$, its state stays free. The CPU step sets it blocked; the blocks with $Z$ as a corner may become seats, which the seat rule fills.
+
+\interms
+The next \code{init\_map} needs nothing new. A blocked cell with no chosen cell behind it is already handled (\code{Base.blocked\_corner\_conditions}): every term naming $Z$ dies, and the blocks with $Z$ as a corner get terms for their remaining open corners. A seat is a term that came out empty.
+
+\paragraph{Results.}
+\begin{center}\small
+\begin{tabular}{@{}>{\raggedright}p{0.25\linewidth}p{0.07\linewidth}>{\raggedright}p{0.3\linewidth}>{\raggedright\arraybackslash}p{0.28\linewidth}@{}}
+\toprule
+map & round & blocked & seats placed\\
+\midrule
+swept seed 1, superlattice & 1 & $(9,11)$, $(9,15)$, $(11,15)$ & $(10,12)$, $(10,14)$\\
+swept seed 2, superlattice & 1 & $(10,11)$, $(11,3)$, $(16,15)$, $(16,17)$, $(17,11)$ & $(17,14)$, $(17,16)$, $(18,12)$, $(18,16)$\\
+ & 2 & $(15,11)$ & --\\
+swept seed 2, \code{build\_swept\_map} layout & 1 & $(16,15)$, $(16,17)$ & $(17,14)$, $(17,16)$, $(18,12)$, $(18,16)$\\
+frozen area & -- & -- & --\\
+\bottomrule
+\end{tabular}
+\end{center}
+On seed 2 with superlattice tiles, $(15,11)$ is refuted only on the picture the first round leaves.
+
+%------------------------------------------------------------------
+\section{Approach 1: suspending (12 to 15 November)}
+
+The refuted candidate was suspended for the pass, and nothing else happened. The idea was a ``harmless postponement'' until another placement resolved the blocking; section 2 shows that this never happens.
+
+\inreal
+The picture never changes. The square $Z$ stays available on paper although no complete cover uses it, and the pixels that depend on it, $(10,12)$ and $(10,15)$ here, are never seen to have a single square left.
+
+\onmap
+Every pass finds the same refutation again and suspends $Z$ again; the n-ary ones like $(9,11)$ cost a rerun of the whole pass each time. Nothing invalid is ever chosen, since a suspended $Z$ is never a decision: the same complete covers remain.
+
+\interms
+The terms naming $Z$ stay alive, and the blocks with $Z$ as a corner never get their reduced terms, so the seats that blocking $Z$ makes are never found to be forced.
+
+%------------------------------------------------------------------
+\section{Approach 2: block-explicit inside the pass (15 to 16 November)}
+
+The first implementation applied the block-explicit rule \emph{inside} \code{onepass}: a refuted candidate was blocked at once, the seats that made were filled, and the pass restarted from \code{init\_map}, until a pass refuted nothing.
+
+\inreal
+The analysis drew squares into the picture. Placing $(10,14)$ is a placement, made in a step meant to answer ``if $Z$ is placed, this will happen''. Forced or not, the analysis then reported on a picture the caller had not handed it. On the raw swept map with seed 0, whose open seats cannot all be filled, the analysis itself ran into a hole and raised \code{Uncompletable}.
+
+\onmap
+Each refutation found before the up pass was blocked before the rest was analysed, so later findings used the blocks within the same call. On seed 1, $(9,15)$ and $(11,15)$ were blocked first; on that state $(9,11)$ was refuted by its single links alone (pair $(10,13)/(11,12)$), one round later: two rounds where the clean split needs one. On the GPU the device would have written \code{.state}, which the design leaves to the CPU.
+
+\interms
+Terms were rebuilt from a state that changed inside the call. A refutation found in a later round could rest on an earlier round's blocks, so every check had to replay each round on its own state.
+
+%------------------------------------------------------------------
+\section{Side by side}
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}>{\raggedright}p{0.22\linewidth}>{\raggedright}p{0.22\linewidth}>{\raggedright}p{0.22\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}@{}}
+\toprule
+ & suspending & block-explicit in the pass & clean split (implemented)\\
+\midrule
+\multicolumn{4}{@{}l}{\textit{real space}}\\
+the picture & never changes & changed by the analysis & changed by the CPU step only\\
+square $Z$ & stays available & forbidden at once & forbidden in the CPU step\\
+pixels left with one square & never seen & filled by the analysis & filled by the CPU step\\
+\midrule
+\multicolumn{4}{@{}l}{\textit{map of squares}}\\
+refuted $Z$ & suspended each pass & blocked & suspended in the pass, then blocked\\
+refutation found again & every pass & no & no\\
+seed 1 & 3 suspended each pass & 2 rounds & 1 round\\
+\code{Uncompletable} raised in & nowhere & the analysis & the CPU step\\
+\midrule
+\multicolumn{4}{@{}l}{\textit{.conditions}}\\
+terms naming $Z$ & stay alive & die from the next rebuild in the call & die from the next pass\\
+terms of blocks with $Z$ as a corner & never reduced & reduced within the call & reduced from the next pass\\
+\code{.blocked} after the pass & pairs and $(Z,Z)$ & pairs only & pairs and $(Z,Z)$\\
+\midrule
+same complete covers & yes & yes & yes\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%------------------------------------------------------------------
+\section{Open points}
+\begin{enumerate}[leftmargin=*,itemsep=0.3em]
+\item \textbf{Blocking pairs are not blocked explicitly.} Two candidates from different placement tiles that block each other, like $(3,5)$ and $(5,9)$ on seed 1, are each possible alone; only together do they leave a hole. They stay in \code{.blocked} and constrain the decisions, not the picture.
+\item \textbf{Cost of the split.} What a block teaches is used one pass later. Since the CPU step is cheap and the next pass is needed anyway after the decisions, this is expected to cost little; it has not been measured.
+\item \textbf{The decisions.} \code{analyse\_and\_block\_explicit} has no decisions yet. In the full CPU main, the block-explicit and seat rules go into the same placement step as the chosen candidates, and the order within that step needs fixing: block refuted candidates before or after placing the decisions, which may refute more.
+\end{enumerate}
+
+\end{document}

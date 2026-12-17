@@ -5,8 +5,8 @@ versions of frozen area and swept maps").
 Zipper margin: of the line defining the margin only every second cell is
 chosen (cells with row + col even), so only every second cell next to it is
 blocked - a solid wall of chosen cells "freezes" large areas after a few
-more placements (Ivo, same day). See representation.build_zipper_margin_map
-and test_context_tiles.build_framed_map(zipper=True).
+more placements (Ivo, same day). See originalMaps.build_zipper_margin_map
+and originalMaps.build_framed_map(zipper=True).
 
 Pages, in html_out/zipper/, each a map page plus one map per candidate (the
 "for correctness" display); the superlattice ones also the entries page:
@@ -14,7 +14,7 @@ Pages, in html_out/zipper/, each a map page plus one map per candidate (the
   first (the sweep places without checking), uncompletable boards discarded:
   - supersuperlattice: placement tiles (1+4I, 1+4J) - swept_seed{s}_supersuper;
   - superlattice: placement tiles (1+2I, 1+2J) - swept_seed{s}_superlattice;
-- the frozen area on the zipper board (test_nary_isolation._zipper_area_map),
+- the frozen area on the zipper board (originalMaps.zipper_area_map),
   superlattice tiles (0,0), (0,2), (2,0), (2,2) - frozen_area_superlattice.
 Every pass is checked as in test_nary_superlattice: fixed point of the
 round trips, every candidate's claims equal to the board simulation.
@@ -34,13 +34,12 @@ import os
 import numpy as np
 
 from links_html import render_links_html, render_candidate_maps_html, render_entries_html
-from test_context_tiles import build_swept_map, placement_core_indices
-from test_nary_isolation import (HTML_DIR, SWEPT_SEEDS, _state_only, _zipper_area_map,
-                                 ZIPPER_INTERIOR, ZIPPER_ORIGIN)
-from test_nary_superlattice import completable_swept_map, superlattice_tiles, _run, _fill_open_seats, _holes
-from map_of_squares import StateEnum
-from cores import Base
-from representation import build_zipper_margin_map
+from originalMaps import (placement_core_indices, zipper_swept_map, SWEPT_SEEDS, state_only, zipper_area_map,
+                          ZIPPER_INTERIOR, ZIPPER_ORIGIN, fill_open_seats, build_zipper_margin_map)
+from test_nary_isolation import HTML_DIR
+from test_nary_superlattice import superlattice_tiles, _run
+from algo.map_of_squares import StateEnum
+from algo.cores import Base
 
 ZIPPER_DIR = os.path.join(HTML_DIR, "zipper")
 
@@ -56,25 +55,6 @@ def _pages(mem, entries, tiles, name, title, note, with_entries):
         render_entries_html(mem, os.path.join(ZIPPER_DIR, name + "_entries.html"), title + ": entries per tile",
                             note + " Dots: where each candidate's chain enters a tile, one colour per "
                             "placement tile, one shade per candidate.")
-
-
-def swept_interior(N):
-    """The actual map of an N x N swept board: rows/cols 1..N-2 (ends
-    exclusive below); the frame row/column is the half-cell row."""
-    return ((1, N - 1), (1, N - 1))
-
-
-def zipper_swept_map(seed):
-    """build_swept_map(7, 3, seed, zipper=True), reduced to .state, its open
-    seats filled (on the actual map); None if that leaves a real 2x2 block
-    nothing can cover. Returns (raw, filled, interior) or None."""
-    m, N = build_swept_map(7, 3, seed=seed, zipper=True)
-    raw = _state_only(m)
-    interior = swept_interior(N)
-    filled = _fill_open_seats(raw, interior=interior)
-    if _holes({idx: raw[idx].state for idx in np.ndindex(raw.shape)}, raw.shape, interior):
-        return None
-    return raw, filled, interior
 
 
 def test_zipper_swept_maps(monkeypatch):
@@ -105,7 +85,7 @@ def test_zipper_frozen_area_superlattice(monkeypatch):
     tiles as placement tiles - (1,1), (1,3), (3,1), (3,3) on the lattice
     that covers the margin (origin -1, clipped), the cells (0,0), (0,2),
     (2,0), (2,2) were at origin 2."""
-    raw = _state_only(_zipper_area_map())
+    raw = state_only(zipper_area_map())
     tiles = superlattice_tiles(5, 5, (1, 1))
     assert tiles == {(1, 1), (1, 3), (3, 1), (3, 3)}
     mem, entries, contradictory = _run(raw, tiles, 3, ZIPPER_ORIGIN, monkeypatch, clip=True,
@@ -132,14 +112,14 @@ def test_quarter_cells_can_be_forced(monkeypatch):
     placement tiles: candidates (3,3), (3,9), (9,3), (9,9) each force the
     quarter-cell next to them - e.g. (3,3) blocks (2,2), the last cell of
     the block at (1,1) besides (1,1) itself. Pass = simulation."""
-    m = _state_only(build_zipper_margin_map(9, phase=1))
+    m = state_only(build_zipper_margin_map(9, phase=1))
     for p in [(5, 5), (6, 5)]:
         m[p].state = StateEnum.chosen
         for a, b in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
             y = (p[0] + a, p[1] + b)
             if m[y].state == StateEnum.free:
                 m[y].state = StateEnum.blocked
-    assert _fill_open_seats(m, interior=ZIPPER_INTERIOR) == []
+    assert fill_open_seats(m, interior=ZIPPER_INTERIOR) == []
     quarter = {(1, 1), (1, 11), (11, 1), (11, 11)}
     assert all(m[q].state == StateEnum.free for q in quarter)
     tiles = superlattice_tiles(5, 5, (1, 1))
@@ -147,7 +127,7 @@ def test_quarter_cells_can_be_forced(monkeypatch):
                                        interior=ZIPPER_INTERIOR)
     assert contradictory == []
     for cand, q in (((3, 3), (1, 1)), ((3, 9), (1, 11)), ((9, 3), (11, 1)), ((9, 9), (11, 11))):
-        assert q in Base.claimed(mem, cand), cand
+        assert q in Base.test.global_closure(mem, cand), cand
     _pages(mem, entries, tiles, "frozen_area_phase1_superlattice",
            "Zipper frozen area (other phase), superlattice placement tiles",
            "The frozen-area scenario with the zipper margin's other phase: ring cells with i + j odd "
